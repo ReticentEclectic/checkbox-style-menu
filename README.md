@@ -72,6 +72,13 @@ Choose your preferred method in settings:
 - **Right-click**: Right-click a checkbox to open the menu
 - **Hotkey**: Assign a custom keyboard shortcut in **Settings → Hotkeys**
 
+### Cycling Without the Menu
+
+The **Cycle checkbox status** command works like Obsidian's built-in **Toggle checkbox status**, but follows your [custom checkbox cycle](#custom-checkbox-cycle) when it's enabled. Bind it in **Settings → Hotkeys** for keyboard-only use.
+
+- **On a checkbox:** advances it to the next state in place, with no menu. Without a custom cycle, it toggles between unchecked and checked.
+- **On a list item or plain line:** creates a checkbox (`- text` → `- [ ] text`, `text` → `- [ ] text`).
+
 ### Desktop
 
 1. **Long-press** a checkbox
@@ -111,15 +118,11 @@ By default, clicking a checkbox toggles between unchecked (`[ ]`) and checked (`
 ### Enabling a Custom Cycle
 
 1. Go to plugin settings and toggle on **Custom checkbox cycle**
-2. Tap any state in the cycle to open a scroll-snap picker and reassign it
+2. Tap any state in the cycle to reassign it
 3. Tap **+ Add** to add another state (a state can only appear once in the cycle)
-4. Once the cycle has 3 or more states, a remove (×) button appears on each one
+4. Once the cycle has 3 or more states, a remove (×) button appears on each one to remove it
 
 Clicking a checkbox now steps through your states in order, wrapping back to the first state after the last.
-
-**Note:** Like the rest of this plugin, the custom cycle only applies while editing (Live Preview / Source mode) - Reading view keeps the default toggle behavior regardless of this setting.
-
-**Tasks plugin users:** if a state you choose already means something else to the Tasks plugin (or another checkbox-aware plugin), double-check that your custom cycle doesn't conflict with it.
 
 ## Compatibility
 
