@@ -610,7 +610,7 @@ class CheckboxStyleWidget {
             li.setAttribute('tabindex', '0');     // Keyboard navigation
             
             // Show descriptive tooltip on hover
-            setTooltip(li as HTMLElement, enabledStyles[index].description, {
+            setTooltip(li, enabledStyles[index].description, {
                 placement: Platform.isMobile ? 'top' : 'right'
             });
         });
