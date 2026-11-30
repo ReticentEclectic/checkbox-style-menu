@@ -76,8 +76,8 @@ Choose your preferred method in settings:
 
 The **Cycle checkbox status** command works like Obsidian's built-in **Toggle checkbox status**, but follows your [custom checkbox cycle](#custom-checkbox-cycle) when it's enabled. Bind it in **Settings → Hotkeys** for keyboard-only use.
 
-- **On a checkbox:** advances it to the next state in place, with no menu. Without a custom cycle, it toggles between unchecked and checked.
-- **On a list item or plain line:** creates a checkbox (`- text` → `- [ ] text`, `text` → `- [ ] text`).
+- **On a checkbox:** advances it to the next state in place, with no menu. Without a custom cycle, it toggles between unchecked and checked
+- **On a list item or plain line:** creates a checkbox (`- text` → `- [ ] text`, `text` → `- [ ] text`)
 
 ### Desktop
 
@@ -126,7 +126,7 @@ Clicking a checkbox now steps through your states in order, wrapping back to the
 
 ## Compatibility
 
-- **Obsidian Version**: Requires Obsidian 0.15.0 or later
+- **Obsidian Version**: Requires Obsidian 1.4.4 or later
 - **Platforms**: Desktop and Mobile
 - **Note Types**: Works with any note containing markdown checkboxes
 - **Live-Preview Only**: Does not work in *Reading view* or *Source mode*
