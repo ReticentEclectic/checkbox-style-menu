@@ -618,7 +618,7 @@ class CheckboxStyleWidget {
             li.setAttribute('tabindex', '0');     // Keyboard navigation
             
             // Show descriptive tooltip on hover
-            setTooltip(li as HTMLElement, enabledStyles[index].description, {
+            setTooltip(li, enabledStyles[index].description, {
                 placement: Platform.isMobile ? 'top' : 'right'
             });
         });
@@ -1476,6 +1476,73 @@ export default class CheckboxStyleMenuPlugin extends Plugin {
                 this.openMenuAtCursor(editor, view);
             }
         });
+
+        this.addCommand({
+            id: 'cycle-checkbox-status',
+            name: 'Cycle checkbox status',
+            editorCallback: (editor) => {
+                this.cycleCheckboxAtCursor(editor);
+            }
+        });
+    }
+
+    /**
+     * Turns the cursor's line into an unchecked task. List items keep their marker
+     * ("- text" -> "- [ ] text"); anything else becomes a new bullet task.
+     * Indentation and blockquote prefixes are preserved.
+     */
+    private createCheckboxAtCursor(editor: Editor) {
+        const cursor = editor.getCursor();
+        const lineText = editor.getLine(cursor.line);
+
+        const prefix = lineText.match(/^\s*(?:>\s*)*/)![0];
+        const rest = lineText.slice(prefix.length);
+        const listMarker = rest.match(/^(?:[-*+]|\d+[.)])\s+/);
+
+        const insertAt = prefix.length + (listMarker ? listMarker[0].length : 0);
+        const insertion = listMarker ? '[ ] ' : '- [ ] ';
+
+        editor.replaceRange(
+            insertion,
+            { line: cursor.line, ch: insertAt },
+            { line: cursor.line, ch: insertAt }
+        );
+
+        // Keep the cursor in the same spot relative to the text
+        if (cursor.ch >= insertAt) {
+            editor.setCursor({ line: cursor.line, ch: cursor.ch + insertion.length });
+        }
+    }
+
+    /**
+     * Advances the checkbox on the cursor's line to the next state, in place; if the
+     * line has no checkbox yet, creates one instead. Operates on the editor text
+     * rather than the DOM, so it works in Live Preview and Source mode alike and
+     * leaves the cursor where it was. Uses the custom cycle when enabled; otherwise
+     * the default unchecked <-> checked toggle.
+     */
+    private cycleCheckboxAtCursor(editor: Editor) {
+        const cursor = editor.getCursor();
+        const lineText = editor.getLine(cursor.line);
+
+        const match = lineText.match(CHECKBOX_SYMBOL_REGEX);
+        if (!match) {
+            this.createCheckboxAtCursor(editor);
+            return;
+        }
+
+        const cycle = this.settings.cycleEnabled && this.settings.cycleStates.length >= 2
+            ? this.settings.cycleStates
+            : DEFAULT_SETTINGS.cycleStates;
+
+        const nextSymbol = getNextCycleSymbol(match[1], cycle);
+        const ch = match.index! + match[0].indexOf('[') + 1;
+
+        editor.replaceRange(
+            nextSymbol,
+            { line: cursor.line, ch },
+            { line: cursor.line, ch: ch + 1 }
+        );
     }
 
     /**

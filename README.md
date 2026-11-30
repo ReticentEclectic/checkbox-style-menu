@@ -75,6 +75,13 @@ Choose your preferred method in settings:
 
 Long-press and right-click work in Live Preview and Reading mode. The hotkey works while editing.
 
+### Cycling Without the Menu
+
+The **Cycle checkbox status** command works like Obsidian's built-in **Toggle checkbox status**, but follows your [custom checkbox cycle](#custom-checkbox-cycle) when it's enabled. Bind it in **Settings → Hotkeys** for keyboard-only use.
+
+- **On a checkbox:** advances it to the next state in place, with no menu. Without a custom cycle, it toggles between unchecked and checked
+- **On a list item or plain line:** creates a checkbox (`- text` → `- [ ] text`, `text` → `- [ ] text`)
+
 ### Desktop
 
 1. **Long-press** a checkbox
@@ -114,9 +121,9 @@ By default, clicking a checkbox toggles between unchecked (`[ ]`) and checked (`
 ### Enabling a Custom Cycle
 
 1. Go to plugin settings and toggle on **Custom checkbox cycle**
-2. Tap any state in the cycle to open a scroll-snap picker and reassign it
+2. Tap any state in the cycle to reassign it
 3. Tap **+ Add** to add another state (a state can only appear once in the cycle)
-4. Once the cycle has 3 or more states, a remove (×) button appears on each one
+4. Once the cycle has 3 or more states, a remove (×) button appears on each one to remove it
 
 Clicking a checkbox now steps through your states in order, wrapping back to the first state after the last.
 
@@ -126,7 +133,7 @@ The custom cycle applies in Live Preview and Reading mode. The menu hotkey remai
 
 ## Compatibility
 
-- **Obsidian Version**: Requires Obsidian 1.1.0 or later
+- **Obsidian Version**: Requires Obsidian 1.4.4 or later
 - **Platforms**: Desktop and Mobile
 - **Note Types**: Works with any note containing markdown checkboxes
 - **Modes**: Supports Live Preview and Reading mode in ordinary Markdown notes. The hotkey requires an editor cursor. Embedded notes and other plugins' task views are not supported.
