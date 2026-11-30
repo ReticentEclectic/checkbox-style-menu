@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Refuse to push main if the manifest.json version being pushed has no PUBLISHED release.
+# Obsidian reads manifest.json from main to find the latest version and then downloads
+# that version's release, so main must never get ahead of the releases.
+
+# Apps launched from the Dock (such as VS Code) can start with a shorter PATH than your
+# terminal, so look in the usual Homebrew locations in case gh isn't found otherwise.
+for dir in /opt/homebrew/bin /usr/local/bin; do
+  [ -x "$dir/gh" ] && PATH="$dir:$PATH" && break
+done
+
+zero=$(printf '0%.0s' {1..40})
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$remote_ref" = "refs/heads/main" ] || continue
+  [ "$local_sha" = "$zero" ] && continue   # branch deletion
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "pre-push: GitHub CLI (gh) not found, so I can't check for a release. Install it, or bypass with --no-verify." >&2; exit 1
+  fi
+  if ! gh auth status >/dev/null 2>&1; then
+    echo "pre-push: gh is not logged in. Run 'gh auth login', or bypass with --no-verify." >&2; exit 1
+  fi
+  version=$(git show "$local_sha:manifest.json" | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' | head -1)
+  if [ -z "$version" ]; then
+    echo "pre-push: could not read the version from manifest.json" >&2; exit 1
+  fi
+  state=$(gh release view "$version" --json isDraft --jq '.isDraft' 2>/dev/null) || state="missing"
+  if [ "$state" != "false" ]; then
+    [ "$state" = "true" ] && why="only a DRAFT exists" || why="no release found"
+    echo "pre-push: manifest.json says $version, but there is no published release for it ($why)." >&2
+    echo "Push the tag, let CI publish the release, then push main. (Bypass: git push --no-verify)" >&2
+    exit 1
+  fi
+done
+exit 0

@@ -1,0 +1,91 @@
+name: Release
+
+# Runs when you push a version tag such as 1.4.0 (no "v" prefix).
+# It builds the plugin on a clean GitHub machine, records where the files came
+# from (attestation), publishes the release, and only then moves main forward.
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write       # create the release and push main
+  id-token: write       # lets the attest step prove its identity to Sigstore
+  attestations: write   # lets it store the attestation on GitHub
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # full history, needed for the main-branch check below
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22   # the version this build was verified against
+
+      - name: Pre-flight checks
+        run: |
+          set -euo pipefail
+          version="$GITHUB_REF_NAME"
+          manifest_version=$(node -p "require('./manifest.json').version")
+          package_version=$(node -p "require('./package.json').version")
+          if [ "$manifest_version" != "$version" ]; then
+            echo "::error::manifest.json says $manifest_version but the tag is $version"; exit 1
+          fi
+          if [ "$package_version" != "$version" ]; then
+            echo "::error::package.json says $package_version but the tag is $version"; exit 1
+          fi
+          if [ ! -f "release-notes/$version.md" ]; then
+            echo "::error::Missing release-notes/$version.md"; exit 1
+          fi
+          if ! git merge-base --is-ancestor origin/main HEAD; then
+            echo "::error::origin/main has commits this tag does not include. Merge them, re-tag, and push again."; exit 1
+          fi
+
+      - name: Install dependencies (exactly as locked)
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      # Your notes file plus a "Full Changelog" link to the previous release,
+      # matching the footer on earlier releases. Written outside the repo folder.
+      - name: Assemble release notes
+        run: |
+          set -euo pipefail
+          version="$GITHUB_REF_NAME"
+          notes="$RUNNER_TEMP/release-notes.md"
+          cp "release-notes/$version.md" "$notes"
+          prev=$(git tag --list --sort=v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | awk -v v="$version" '$0 == v { print p; exit } { p = $0 }')
+          if [ -n "$prev" ]; then
+            printf '\n\n---\n\n**Full Changelog**: [%s...%s](https://github.com/%s/compare/%s...%s)\n' \
+              "$prev" "$version" "$GITHUB_REPOSITORY" "$prev" "$version" >> "$notes"
+          fi
+          cat "$notes"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" main.js manifest.json styles.css \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+
+      # Obsidian reads manifest.json from main to learn the latest version, so main
+      # must only move once the release above exists. A plain push is rejected by
+      # Git if main has moved on, which is the safe outcome.
+      - name: Advance main to the released commit
+        run: git push origin HEAD:refs/heads/main
