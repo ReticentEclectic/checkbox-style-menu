@@ -42,11 +42,13 @@ export interface StyleApplicationResult {
     shouldHideMenu: boolean;  // Whether the menu should be hidden immediately
 }
 
+const TASKS_PLUGIN_URL = 'https://github.com/obsidian-tasks-group/obsidian-tasks';
+
 /** Information for rendering compatibility UI in settings */
 export interface CompatibilityUIInfo {
     isInstalled: boolean;      // Whether the compatible plugin is installed
     statusMessage: string;     // Status indicator text (e.g., "🟢 Tasks plugin detected")
-    detailMessage: string;     // HTML description for the info box
+    detailMessage: DocumentFragment; // Description for the info row (contains a link)
     showToggle: boolean;       // Whether to show the compatibility toggle
 }
 
@@ -146,14 +148,22 @@ export function getTasksCompatibilityUIInfo(app: App): CompatibilityUIInfo {
         return {
             isInstalled: true,
             statusMessage: '🟢 Tasks plugin detected',
-            detailMessage: 'Enable <a href="https://github.com/obsidian-tasks-group/obsidian-tasks">Tasks plugin</a> integration below to add done dates when marking checkboxes complete using this menu.',
+            detailMessage: createFragment(frag => {
+                frag.appendText('Enable ');
+                frag.createEl('a', { text: 'Tasks plugin', href: TASKS_PLUGIN_URL });
+                frag.appendText(' integration below to add done dates when marking checkboxes complete using this menu.');
+            }),
             showToggle: true
         };
     } else {
         return {
             isInstalled: false,
             statusMessage: '🟡 Tasks plugin not detected',
-            detailMessage: 'It looks like you don\'t have the Tasks plugin, so you can ignore this setting. If you install the <a href="https://github.com/obsidian-tasks-group/obsidian-tasks">Tasks plugin</a>, you\'ll be able to enable compatibility with Tasks\' done dates feature here.',
+            detailMessage: createFragment(frag => {
+                frag.appendText('It looks like you don\'t have the Tasks plugin, so you can ignore this setting. If you install the ');
+                frag.createEl('a', { text: 'Tasks plugin', href: TASKS_PLUGIN_URL });
+                frag.appendText(', you\'ll be able to enable compatibility with Tasks\' done dates feature here.');
+            }),
             showToggle: false
         };
     }
@@ -327,7 +337,7 @@ export function maybeShowTasksNotice(
 
     // Mark as shown so we don't annoy the user repeatedly
     settings.hasShownTasksNotice = true;
-    saveSettings();
+    void saveSettings();
 }
 
 /**
@@ -361,7 +371,7 @@ export function applyStyleViaClick(
         overlayManager.remove();
 
         // Small delay to ensure overlay is fully removed
-        setTimeout(() => {
+        window.setTimeout(() => {
             // Create a realistic click event that mimics user interaction
             const clickEvent = new MouseEvent('click', {
                 bubbles: true,
@@ -374,8 +384,6 @@ export function applyStyleViaClick(
 
             // Dispatch the click on the actual checkbox element
             targetElement.dispatchEvent(clickEvent);
-
-            console.log('Checkbox Style Menu: Used click for Tasks compatibility');
         }, 10);
 
         // Menu will be hidden by caller after a short delay
@@ -387,36 +395,6 @@ export function applyStyleViaClick(
         // If click fails, indicate menu should be hidden immediately
         return { shouldHideMenu: true };
     }
-}
-
-/**
- * DEBUGGING AND LOGGING
- */
-
-/**
- * Logs compatibility decision for debugging
- * Only logs in development mode (can be enabled via plugin setting)
- * 
- * @param currentSymbol - Current checkbox symbol
- * @param targetSymbol - Target checkbox symbol
- * @param useClick - Whether click method was chosen
- * @param debugMode - Whether debug logging is enabled
- */
-export function logCompatibilityDecision(
-    currentSymbol: string,
-    targetSymbol: string,
-    useClick: boolean,
-    debugMode: boolean = false
-): void {
-    if (!debugMode) return;
-
-    const method = useClick ? 'CLICK' : 'TEXT CHANGE';
-    const currentName = getStatusName(currentSymbol);
-    const targetName = getStatusName(targetSymbol);
-    
-    console.log(
-        `Checkbox Style Menu [Compatibility]: [${currentSymbol}] ${currentName} → [${targetSymbol}] ${targetName} via ${method}`
-    );
 }
 
 /**

@@ -1,32 +1,33 @@
-import js from '@eslint/js';
-import tseslint from 'typescript-eslint';
-import globals from 'globals';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import obsidianmd from 'eslint-plugin-obsidianmd';
 
-export default [
-    // Replaces .eslintignore - flat config has no separate ignore file
-    { ignores: ['node_modules/**', 'main.js'] },
+export default defineConfig([
+    // Build output and the Node build scripts are not plugin source
+    globalIgnores(['node_modules', 'main.js', 'esbuild.config.mjs', 'version-bump.mjs']),
 
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
+    // Obsidian's community plugin rules (the same ones the plugin scorecard runs),
+    // plus ESLint core and typescript-eslint's type-checked rules
+    ...obsidianmd.configs.recommended,
 
-    // Replaces the old .eslintrc's "env": { "node": true } - needed for the
-    // build scripts (esbuild.config.mjs, version-bump.mjs), which use real
-    // Node globals like process/import.meta, not just the plugin's own src/*.ts
     {
         languageOptions: {
-            globals: globals.node,
+            parserOptions: {
+                projectService: {
+                    allowDefaultProject: ['eslint.config.*'],
+                },
+            },
         },
     },
 
-    // Carried over verbatim from the old .eslintrc's "rules" block
+    // Carried over from the previous config
     {
         files: ['**/*.ts'],
         rules: {
             'no-unused-vars': 'off',
             '@typescript-eslint/no-unused-vars': ['error', { args: 'none' }],
             '@typescript-eslint/ban-ts-comment': 'off',
-            'no-prototype-builtins': 'off',
             '@typescript-eslint/no-empty-function': 'off',
+            'no-prototype-builtins': 'off',
         },
     },
-];
+]);

@@ -1,6 +1,8 @@
 
 # Checkbox Style Menu
 
+[![Latest release](https://img.shields.io/github/v/release/ReticentEclectic/checkbox-style-menu)](https://github.com/ReticentEclectic/checkbox-style-menu/releases/latest) [![Downloads](https://img.shields.io/github/downloads/ReticentEclectic/checkbox-style-menu/total)](https://github.com/ReticentEclectic/checkbox-style-menu/releases) [![License](https://img.shields.io/github/license/ReticentEclectic/checkbox-style-menu)](LICENSE) ![Obsidian](https://img.shields.io/badge/Obsidian-%3E%3D1.4.4-7C3AED) [![Build](https://img.shields.io/github/actions/workflow/status/ReticentEclectic/checkbox-style-menu/release.yml)](https://github.com/ReticentEclectic/checkbox-style-menu/actions) [![Stars](https://img.shields.io/github/stars/ReticentEclectic/checkbox-style-menu?style=social)](https://github.com/ReticentEclectic/checkbox-style-menu/stargazers) [![Open issues](https://img.shields.io/github/issues/ReticentEclectic/checkbox-style-menu)](https://github.com/ReticentEclectic/checkbox-style-menu/issues) [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ReticentEclectic)
+
 Provides an intuitive menu for quickly changing checkbox styles in [Obsidian](https://obsidian.md)
 
 ![Style Change Demo](https://github.com/user-attachments/assets/99900dee-997c-443f-a554-283395572d46)
@@ -126,7 +128,7 @@ Clicking a checkbox now steps through your states in order, wrapping back to the
 
 ## Compatibility
 
-- **Obsidian Version**: Requires Obsidian 1.4.4 or later
+- **Obsidian Version**: Requires Obsidian 1.13.0 or later
 - **Platforms**: Desktop and Mobile
 - **Note Types**: Works with any note containing markdown checkboxes
 - **Live-Preview Only**: Does not work in *Reading view* or *Source mode*
