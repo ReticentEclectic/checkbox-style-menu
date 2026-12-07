@@ -1,28 +1,26 @@
-/** Resolve only tasks with a unique source line inside the renderer's section. */
+export const CHECKBOX_REGEX = /^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]\s*(.*)$/;
+export const CHECKBOX_SYMBOL_REGEX = /(?:[-*+]|\d+[.)])\s+\[(.)\]/;
+
+const TASK_SOURCE_REGEX = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)(.)(\])([^\r\n]*)(\r?)$/;
+
+/** Resolve a section-relative offset only when the task text still matches. */
 export function resolveTaskLine(
     lines: string[], section: { lineStart: number; lineEnd: number },
     renderedLine: string | null, renderedText: string
 ): number | null {
     if (renderedLine === null || !/^\d+$/.test(renderedLine)) return null;
-    const n = Number(renderedLine);
-    const candidates = new Set([n, section.lineStart + n]);
-    const matches = [...candidates].filter(i =>
-        i >= section.lineStart && i <= section.lineEnd &&
-        /^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]\s*(.*)$/.test(lines[i] ?? '')
-    );
-    if (matches.length === 1) return matches[0];
-    const sameText = matches.filter(i =>
-        (lines[i].match(/^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]\s*(.*)$/)?.[2] ?? '').trim() === renderedText.trim()
-    );
-    return sameText.length === 1 ? sameText[0] : null;
+    const line = section.lineStart + Number(renderedLine);
+    if (line > section.lineEnd) return null;
+    const match = lines[line]?.match(TASK_SOURCE_REGEX);
+    return match && match[4].trim() === renderedText.trim() ? line : null;
 }
 
 /** Replace a symbol only while the rendered source line is still identical. */
 export function replaceTaskSymbol(data: string, lineNumber: number, original: string, symbol: string): string {
     const lines = data.split('\n');
     if (lines[lineNumber] !== original) return data;
-    const match = original.match(/^(\s*(?:[-*+]|\d+[.)])\s+\[)(.)(\].*)$/);
+    const match = original.match(TASK_SOURCE_REGEX);
     if (!match) return data;
-    lines[lineNumber] = match[1] + symbol + match[3];
+    lines[lineNumber] = match[1] + symbol + match[3] + match[4] + match[5];
     return lines.join('\n');
 }

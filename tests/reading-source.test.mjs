@@ -1,17 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveTaskLine, replaceTaskSymbol } from '../src/reading-source.ts';
+import {
+    CHECKBOX_REGEX, CHECKBOX_SYMBOL_REGEX, resolveTaskLine, replaceTaskSymbol
+} from '../src/reading-source.ts';
 
-test('resolves absolute and section-relative rendered lines', () => {
-    const lines = ['heading', 'text', '- [ ] one', '  - [x] child', '- [ ] two'];
-    assert.equal(resolveTaskLine(lines, { lineStart: 2, lineEnd: 4 }, '3', 'child'), 3);
-    assert.equal(resolveTaskLine(lines, { lineStart: 2, lineEnd: 4 }, '1', 'child'), 3);
+test('checkbox patterns share the supported list markers and require marker whitespace', () => {
+    for (const marker of ['-', '*', '+', '1.', '12)']) {
+        const line = `  ${marker}\t[/] task`;
+        assert.equal(CHECKBOX_REGEX.exec(line)?.[1], '/');
+        assert.equal(CHECKBOX_SYMBOL_REGEX.exec(line)?.[1], '/');
+        assert.equal(CHECKBOX_REGEX.test(`${marker}[x] task`), false);
+        assert.equal(CHECKBOX_SYMBOL_REGEX.test(`${marker}[x] task`), false);
+    }
 });
 
-test('does not guess when duplicate tasks fit both line interpretations', () => {
-    const lines = ['heading', '- [ ] other', '- [ ] same', '- [ ] same'];
-    assert.equal(resolveTaskLine(lines, { lineStart: 1, lineEnd: 3 }, '2', 'same'), null);
-    assert.equal(resolveTaskLine(lines, { lineStart: 1, lineEnd: 3 }, null, 'same'), null);
+test('resolves nested tasks using only the section-relative offset', () => {
+    const lines = ['heading', 'text', '- [ ] one', '  - [x] child', '- [ ] two'];
+    const section = { lineStart: 2, lineEnd: 4 };
+    assert.equal(resolveTaskLine(lines, section, '0', 'one'), 2);
+    assert.equal(resolveTaskLine(lines, section, '1', 'child'), 3);
+    assert.equal(resolveTaskLine(lines, section, '3', 'child'), null);
+    assert.equal(resolveTaskLine(lines, section, '1', 'different text'), null);
+    for (const invalid of [null, '', '-1', '1.5', '1x']) {
+        assert.equal(resolveTaskLine(lines, section, invalid, 'child'), null);
+    }
+});
+
+test('resolves matching tasks independently across and within sections', () => {
+    const lines = ['heading', '- [ ] same', '', '- [ ] same', '  - [ ] same'];
+    assert.equal(resolveTaskLine(lines, { lineStart: 1, lineEnd: 1 }, '0', 'same'), 1);
+    assert.equal(resolveTaskLine(lines, { lineStart: 3, lineEnd: 4 }, '0', 'same'), 3);
+    assert.equal(resolveTaskLine(lines, { lineStart: 3, lineEnd: 4 }, '1', 'same'), 4);
 });
 
 test('rejects a changed task line during the atomic write', () => {
@@ -19,4 +38,13 @@ test('rejects a changed task line during the atomic write', () => {
     assert.equal(replaceTaskSymbol(original, 0, original, 'x'), '- [x] task');
     assert.equal(replaceTaskSymbol('- [ ] revised', 0, original, 'x'), '- [ ] revised');
     assert.equal(replaceTaskSymbol('- [x] task', 0, original, '/'), '- [x] task');
+    assert.equal(replaceTaskSymbol('+ [ ] task', 0, '+ [ ] task', '!'), '+ [!] task');
+    assert.equal(replaceTaskSymbol('1) [ ] task', 0, '1) [ ] task', 'x'), '1) [x] task');
+});
+
+test('resolves callout tasks and preserves quote markers and CRLF on write', () => {
+    const header = '> [!note]';
+    const original = '> > 1) [ ] task\r';
+    assert.equal(resolveTaskLine([header, original], { lineStart: 0, lineEnd: 1 }, '1', 'task'), 1);
+    assert.equal(replaceTaskSymbol(`${header}\r\n${original}\n`, 1, original, '/'), `${header}\r\n> > 1) [/] task\r\n`);
 });

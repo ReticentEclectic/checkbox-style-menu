@@ -70,7 +70,6 @@ Provides an intuitive menu for quickly changing checkbox styles in [Obsidian](ht
 ### Triggering the Menu
 
 Choose your preferred method in settings:
-
 - **Long-press** (default): Hold a checkbox for a moment
 - **Right-click**: Right-click a checkbox to open the menu
 - **Hotkey**: Assign a custom keyboard shortcut in **Settings → Hotkeys**
@@ -136,7 +135,7 @@ The custom click cycle applies in Live Preview and Reading mode.
 - **Obsidian Version**: Requires Obsidian 1.13.0 or later
 - **Platforms**: Desktop and Mobile
 - **Note Types**: Works with any note containing markdown checkboxes
-- **Modes**: Supports Live Preview and Reading mode in ordinary Markdown notes. The hotkey requires an editor cursor. Embedded notes and other plugins' task views are not supported.
+- **Modes**: Supports Live Preview and Reading mode in ordinary Markdown notes. The menu hotkey requires an editor cursor.
 - **Requires Compatible Theme:** Any theme that adds checkbox styles (e.g. [Minimal](https://github.com/kepano/obsidian-minimal) or [Things](https://github.com/colineckert/obsidian-things))
 
 ## Third-Party Plugin Compatibility

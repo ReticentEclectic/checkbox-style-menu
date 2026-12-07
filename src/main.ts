@@ -11,7 +11,7 @@ import {
     createCompatibilityWatcher,
     getTasksCompatibilityUIInfo
 } from './plugin-compatibility';
-import { resolveTaskLine, replaceTaskSymbol } from './reading-source';
+import { CHECKBOX_REGEX, CHECKBOX_SYMBOL_REGEX, resolveTaskLine, replaceTaskSymbol } from './reading-source';
 
 /**
  * INTERFACES AND TYPES
@@ -92,14 +92,6 @@ const CHECKBOX_STYLES = [
     { symbol: 'u', description: 'Up' },
     { symbol: 'd', description: 'Down' },
 ] as const;
-
-/** 
- * Regex patterns for identifying and manipulating checkbox markdown
- * CHECKBOX_REGEX: Matches entire checkbox lines (- [ ] text or 1. [x] text)
- * CHECKBOX_SYMBOL_REGEX: Extracts just the checkbox symbol from a line
- */
-const CHECKBOX_REGEX = /^\s*(?:-|\d+\.)\s*\[(.)\]\s*(.*)?$/;
-const CHECKBOX_SYMBOL_REGEX = /(?:-|\d+\.)\s*\[(.)\]/;
 
 /** Default plugin configuration - basic styles enabled by default */
 const DEFAULT_SETTINGS: CheckboxStyleSettings = {
@@ -431,6 +423,7 @@ class CheckboxStyleWidget {
     /** Main entry point: creates and displays the style menu */
     async show() {
         await this.createMenu();
+        if (!this.menuElement) return;
         this.setupPopper();           // Position the menu relative to checkbox
         this.setupScrollIndicators(); // Add scroll hints for mobile horizontal scrolling
         this.setupEventListeners();
@@ -439,6 +432,7 @@ class CheckboxStyleWidget {
 
     /** Hides the menu and cleans up all resources */
     hide() {
+        if (!this.menuElement) return;
         this.cleanup();
         // Remove any orphaned tooltips that might still be showing
         activeDocument.querySelectorAll('.tooltip, [class*="tooltip"]').forEach(el => el.remove());
@@ -464,7 +458,7 @@ class CheckboxStyleWidget {
         }
         
         // Append to editor container to ensure proper positioning context
-        this.access.container.appendChild(this.menuElement);
+        if (this.menuElement) this.access.container.appendChild(this.menuElement);
     }
 
     /**
@@ -611,7 +605,7 @@ class CheckboxStyleWidget {
         await MarkdownRenderer.render(this.plugin.app, markdown, this.menuElement, '', renderChild);
 
         // Add metadata and tooltips to each rendered list item
-        this.menuElement.querySelectorAll('li').forEach((li, index) => {
+        this.menuElement?.querySelectorAll('li').forEach((li, index) => {
             li.setAttribute('data-style-index', index.toString()); // For click handling
             li.setAttribute('role', 'menuitem'); // Accessibility
             li.setAttribute('tabindex', '0');     // Keyboard navigation
@@ -1231,16 +1225,16 @@ class InteractionHandler {
 
 class ReadingCheckboxHandler extends MarkdownRenderChild {
     private abort = new AbortController();
-    private timer: ReturnType<typeof setTimeout> | null = null;
-    private pressed: HTMLElement | null = null;
+    private timer: number | null = null;
     private start: { x: number; y: number } | null = null;
-    private suppressClick: HTMLElement | null = null;
-    private syntheticClick = false;
+    private suppressClick = false;
+    private nativeClick = false;
+    private selectionGuard: AbortController | null = null;
     private widget: CheckboxStyleWidget | null = null;
 
     constructor(container: HTMLElement, private plugin: CheckboxStyleMenuPlugin,
         private file: TFile, private line: number, private original: string,
-        private checkbox: HTMLElement) { super(container); }
+        private checkbox: HTMLInputElement) { super(container); }
 
     onload() {
         const root = this.containerEl;
@@ -1251,37 +1245,32 @@ class ReadingCheckboxHandler extends MarkdownRenderChild {
         const show = (trigger: 'long-press' | 'right-click') => {
             const current = this.original.match(CHECKBOX_SYMBOL_REGEX)?.[1];
             if (!current || !inReadingView()) return;
-            if (trigger === 'long-press') this.suppressClick = this.checkbox;
+            if (trigger === 'long-press') this.suppressClick = true;
             if (this.plugin.settings.enableHapticFeedback) triggerHapticFeedback(75);
             this.widget?.destroy();
             const access: CheckboxAccess = {
                 container: this.checkbox.closest('.markdown-preview-view') as HTMLElement ?? root,
                 read: () => this.original.match(CHECKBOX_SYMBOL_REGEX)?.[1] ?? null,
                 write: symbol => this.change(symbol),
-                click: async () => {
-                    if ((await this.plugin.app.vault.read(this.file)).split('\n')[this.line] !== this.original) return;
-                    this.suppressClick = null;
-                    this.syntheticClick = true;
-                    applyStyleViaClick(this.checkbox, { remove: () => undefined });
-                    setTimeout(() => { this.syntheticClick = false; }, 30);
-                },
+                click: () => this.clickNativeCheckbox(),
                 hide: () => { this.widget?.destroy(); this.widget = null; }
             };
             this.widget = new CheckboxStyleWidget(this.plugin, this.checkbox, trigger, access);
             void this.widget.show();
         };
-        const begin = (target: EventTarget | null, x: number, y: number) => {
+        const begin = (target: EventTarget | null, x: number, y: number, isTouch = false) => {
             if (target !== this.checkbox || !inReadingView() || !menuEnabled()) return;
-            this.pressed = this.checkbox;
+            this.release();
+            this.suppressClick = false;
             this.start = { x, y };
-            this.clearTimer();
-            this.timer = setTimeout(() => {
-                if (this.pressed === this.checkbox) show('long-press');
-            }, Platform.isMobile ? this.plugin.settings.touchLongPressDuration : this.plugin.settings.longPressDuration);
+            if (isTouch && Platform.isIosApp) this.guardSelection();
+            this.timer = window.setTimeout(() => show('long-press'),
+                isTouch ? this.plugin.settings.touchLongPressDuration : this.plugin.settings.longPressDuration);
         };
         root.addEventListener('mousedown', e => { if (e.button === 0) begin(e.target, e.clientX, e.clientY); }, { signal, capture: true });
         root.addEventListener('touchstart', e => {
-            if (e.touches.length === 1) begin(e.target, e.touches[0].clientX, e.touches[0].clientY);
+            if (e.touches.length === 1) begin(e.target, e.touches[0].clientX, e.touches[0].clientY, true);
+            else this.release();
         }, { signal, capture: true, passive: true });
         root.addEventListener('touchmove', e => {
             if (this.start && e.touches.length === 1 &&
@@ -1289,16 +1278,25 @@ class ReadingCheckboxHandler extends MarkdownRenderChild {
                  Math.abs(e.touches[0].clientY - this.start.y) > SCROLL_THRESHOLD)) this.release();
         }, { signal, capture: true, passive: true });
         root.addEventListener('mouseup', () => this.release(), { signal, capture: true });
-        root.addEventListener('touchend', () => this.release(), { signal, capture: true });
+        root.addEventListener('touchend', e => {
+            if (this.start && this.suppressClick) {
+                e.preventDefault();
+                this.suppressClick = false;
+            }
+            this.release();
+        }, { signal, capture: true, passive: false });
         root.addEventListener('touchcancel', () => this.release(), { signal, capture: true });
         root.addEventListener('contextmenu', e => {
             if (e.target !== this.checkbox || !inReadingView() || this.plugin.settings.triggerMethod === 'long-press') return;
             e.preventDefault(); e.stopImmediatePropagation(); this.release(); show('right-click');
         }, { signal, capture: true });
         root.addEventListener('click', e => {
-            if (e.target !== this.checkbox || !inReadingView() || this.syntheticClick) return;
-            if (this.suppressClick === this.checkbox) {
-                e.preventDefault(); e.stopImmediatePropagation(); this.suppressClick = null; return;
+            if (e.target !== this.checkbox || !inReadingView() || this.nativeClick) return;
+            if (this.suppressClick) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                this.suppressClick = false;
+                return;
             }
             if (!this.plugin.settings.cycleEnabled || this.plugin.settings.cycleStates.length < 2) return;
             e.preventDefault(); e.stopImmediatePropagation();
@@ -1307,16 +1305,81 @@ class ReadingCheckboxHandler extends MarkdownRenderChild {
         }, { signal, capture: true });
     }
 
+    // Adapted from Alexander Kramarev's selection guard in PR #5.
+    private guardSelection() {
+        const line = this.containerEl;
+        line.addClass('checkbox-style-menu-native-gesture-guard');
+        this.checkbox.addClass('checkbox-style-menu-native-gesture-guard');
+        this.selectionGuard = new AbortController();
+        const { signal } = this.selectionGuard;
+        const belongsToTask = (node: Node | null) => {
+            const element = node?.instanceOf(Element) ? node : node?.parentElement;
+            return element?.closest('li.task-list-item') === line;
+        };
+        const preventNativeGesture = (event: Event) => {
+            const target = event.target as Node | null;
+            if (!target?.instanceOf?.(Node) || !belongsToTask(target)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        };
+        const doc = line.ownerDocument;
+        doc.addEventListener('scroll', () => this.release(), { signal, capture: true });
+        doc.addEventListener('selectstart', preventNativeGesture, { signal, capture: true });
+        doc.addEventListener('contextmenu', preventNativeGesture, { signal, capture: true });
+        doc.addEventListener('selectionchange', () => {
+            const selection = doc.getSelection();
+            if (selection && !selection.isCollapsed && belongsToTask(selection.anchorNode)) {
+                selection.removeAllRanges();
+            }
+        }, { signal });
+    }
+
+    private staleTaskNotice() {
+        new Notice('This task changed. Reopen the note and try again.', 2500);
+    }
+
+    private async clickNativeCheckbox() {
+        const previous = this.original;
+        const data = await this.plugin.app.vault.read(this.file).catch(() => null);
+        if (this.abort.signal.aborted || !this.checkbox.isConnected) return;
+        if (data?.split('\n')[this.line] !== previous) {
+            this.staleTaskNotice();
+            return;
+        }
+
+        this.nativeClick = true;
+        try {
+            this.checkbox.click();
+        } finally {
+            this.nativeClick = false;
+        }
+    }
+
     private async change(symbol: string) {
         const previous = this.original;
         const updated = replaceTaskSymbol(previous, 0, previous, symbol);
         if (updated === previous) return;
-        const result = await this.plugin.app.vault.process(this.file, data => replaceTaskSymbol(data, this.line, previous, symbol));
-        if (result.split('\n')[this.line] === updated) this.original = updated;
+        let stale = false;
+        const result = await this.plugin.app.vault.process(this.file, data => {
+            stale = data.split('\n')[this.line] !== previous;
+            return stale ? data : replaceTaskSymbol(data, this.line, previous, symbol);
+        }).catch(() => null);
+        if (stale) this.staleTaskNotice();
+        else if (result === null) new Notice('Could not update this task.', 2500);
+        else this.original = updated;
     }
 
-    private clearTimer() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
-    private release() { this.clearTimer(); this.pressed = null; this.start = null; }
+    private release() {
+        if (this.timer !== null) window.clearTimeout(this.timer);
+        this.timer = null;
+        this.start = null;
+        if (!this.selectionGuard) return;
+        this.selectionGuard.abort();
+        this.selectionGuard = null;
+        this.containerEl.removeClass('checkbox-style-menu-native-gesture-guard');
+        this.checkbox.removeClass('checkbox-style-menu-native-gesture-guard');
+    }
+
     onunload() {
         this.release();
         this.abort.abort();
@@ -1385,15 +1448,15 @@ export default class CheckboxStyleMenuPlugin extends Plugin {
         const tasks = [...el.querySelectorAll<HTMLElement>('li.task-list-item')];
         if (!tasks.length) return;
         let lines: string[];
-        try { lines = (await this.app.vault.read(file)).split('\n'); }
+        try { lines = (await this.app.vault.cachedRead(file)).split('\n'); }
         catch { return; } // The note may have been removed while the preview rendered.
         for (const li of tasks) {
-            const checkbox = li.querySelector<HTMLElement>(':scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox');
+            const checkbox = li.querySelector<HTMLInputElement>(':scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox');
             if (!checkbox || checkbox.closest('.checkbox-style-menu-widget')) continue;
             const label = li.querySelector<HTMLElement>(':scope > p') ?? li;
-            const text = [...label.childNodes].filter(node => node !== checkbox && !(node instanceof HTMLElement && node.matches('ul, ol')))
+            const text = [...label.childNodes].filter(node => node !== checkbox && !(node.instanceOf(HTMLElement) && node.matches('ul, ol')))
                 .map(node => node.textContent ?? '').join('').trim();
-            const section = ctx.getSectionInfo(li);
+            const section = ctx.getSectionInfo(li) ?? ctx.getSectionInfo(el);
             if (!section) continue;
             const itemLine = li.getAttribute('data-line');
             const renderedLine = itemLine !== null && /^\d+$/.test(itemLine)
