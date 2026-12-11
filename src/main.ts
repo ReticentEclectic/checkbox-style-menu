@@ -1450,20 +1450,23 @@ export default class CheckboxStyleMenuPlugin extends Plugin {
         let lines: string[];
         try { lines = (await this.app.vault.cachedRead(file)).split('\n'); }
         catch { return; } // The note may have been removed while the preview rendered.
+        const snapshots = new Map<string, string[]>();
         for (const li of tasks) {
+            if (li.closest('.internal-embed, .checkbox-style-menu-widget')) continue;
             const checkbox = li.querySelector<HTMLInputElement>(':scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox');
-            if (!checkbox || checkbox.closest('.checkbox-style-menu-widget')) continue;
-            const label = li.querySelector<HTMLElement>(':scope > p') ?? li;
-            const text = [...label.childNodes].filter(node => node !== checkbox && !(node.instanceOf(HTMLElement) && node.matches('ul, ol')))
-                .map(node => node.textContent ?? '').join('').trim();
+            if (!checkbox) continue;
+            this.readingHandlers.get(checkbox)?.unload();
             const section = ctx.getSectionInfo(li) ?? ctx.getSectionInfo(el);
             if (!section) continue;
             const itemLine = li.getAttribute('data-line');
-            const renderedLine = itemLine !== null && /^\d+$/.test(itemLine)
-                ? itemLine : checkbox.getAttribute('data-line');
-            const line = resolveTaskLine(lines, section, renderedLine, text);
+            const offset = itemLine !== null && /^\d+$/.test(itemLine) ? itemLine : checkbox.getAttribute('data-line');
+            let snapshot = snapshots.get(section.text);
+            if (!snapshot) {
+                snapshot = section.text.split('\n');
+                snapshots.set(section.text, snapshot);
+            }
+            const line = resolveTaskLine(lines, section, offset, snapshot);
             if (line === null) continue;
-            this.readingHandlers.get(checkbox)?.unload();
             const handler = new ReadingCheckboxHandler(li, this, file, line, lines[line], checkbox);
             this.readingHandlers.set(checkbox, handler);
             ctx.addChild(handler);

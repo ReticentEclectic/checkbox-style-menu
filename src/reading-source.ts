@@ -3,16 +3,18 @@ export const CHECKBOX_SYMBOL_REGEX = /(?:[-*+]|\d+[.)])\s+\[(.)\]/;
 
 const TASK_SOURCE_REGEX = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)(.)(\])([^\r\n]*)(\r?)$/;
 
-/** Resolve a section-relative offset only when the task text still matches. */
+/** Map a task using renderer coordinates and verify the original source. */
 export function resolveTaskLine(
     lines: string[], section: { lineStart: number; lineEnd: number },
-    renderedLine: string | null, renderedText: string
+    renderedLine: string | null, snapshot: string[]
 ): number | null {
     if (renderedLine === null || !/^\d+$/.test(renderedLine)) return null;
     const line = section.lineStart + Number(renderedLine);
     if (line > section.lineEnd) return null;
-    const match = lines[line]?.match(TASK_SOURCE_REGEX);
-    return match && match[4].trim() === renderedText.trim() ? line : null;
+    if (!TASK_SOURCE_REGEX.test(lines[line] ?? '')) return null;
+    const original = snapshot.length === section.lineEnd - section.lineStart + 1
+        ? snapshot[line - section.lineStart] : snapshot[line];
+    return original?.replace(/\r$/, '') === lines[line].replace(/\r$/, '') ? line : null;
 }
 
 /** Replace a symbol only while the rendered source line is still identical. */
