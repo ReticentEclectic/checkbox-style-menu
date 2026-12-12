@@ -74,6 +74,8 @@ Choose your preferred method in settings:
 - **Right-click**: Right-click a checkbox to open the menu
 - **Hotkey**: Assign a custom keyboard shortcut in **Settings → Hotkeys**
 
+Long-press and right-click work in Live Preview and Reading mode. The hotkey works while editing.
+
 ### Cycling Without the Menu
 
 The **Cycle checkbox status** command works like Obsidian's built-in **Toggle checkbox status**, but follows your [custom checkbox cycle](#custom-checkbox-cycle) when it's enabled. Bind it in **Settings → Hotkeys** for keyboard-only use.
@@ -126,12 +128,14 @@ By default, clicking a checkbox toggles between unchecked (`[ ]`) and checked (`
 
 Clicking a checkbox now steps through your states in order, wrapping back to the first state after the last.
 
+The custom click cycle applies in Live Preview and Reading mode.
+
 ## Compatibility
 
 - **Obsidian Version**: Requires Obsidian 1.13.0 or later
 - **Platforms**: Desktop and Mobile
 - **Note Types**: Works with any note containing markdown checkboxes
-- **Live-Preview Only**: Does not work in *Reading view* or *Source mode*
+- **Modes**: Supports Live Preview and Reading mode in ordinary Markdown notes. The menu hotkey requires an editor cursor.
 - **Requires Compatible Theme:** Any theme that adds checkbox styles (e.g. [Minimal](https://github.com/kepano/obsidian-minimal) or [Things](https://github.com/colineckert/obsidian-things))
 
 ## Third-Party Plugin Compatibility

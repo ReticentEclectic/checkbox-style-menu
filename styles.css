@@ -452,3 +452,10 @@
     gap: 6px;
     white-space: nowrap;
 }
+
+/* Suppress the iOS selection callout while pressing a Reading mode task. */
+.checkbox-style-menu-native-gesture-guard {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
