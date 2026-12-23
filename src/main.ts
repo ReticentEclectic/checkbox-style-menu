@@ -126,6 +126,7 @@ const DEFAULT_SETTINGS: CheckboxStyleSettings = {
 const SCROLL_THRESHOLD = 10;      // Pixels of movement before canceling long-press
 const TAP_TIME_THRESHOLD = 300;   // Maximum duration for a tap vs. long-press
 const MOBILE_MENU_GUTTER = 8;     // Px kept between the mobile menu and the screen edges (keep in sync with styles.css)
+const GHOST_CLICK_GUARD_MS = 10; // How long a tapped mobile menu stays (invisible) to absorb the tap
 
 /**
  * CODEMIRROR STATE EFFECTS
@@ -423,6 +424,8 @@ class CheckboxStyleWidget {
     private menuTimeout: number | null = null;
     private abortController: AbortController | null = null;
     private cleanupScrollIndicators?: () => void;
+    private tapSelected = false;
+    private closing = false;
 
     constructor(
         private plugin: CheckboxStyleMenuPlugin, 
@@ -444,6 +447,13 @@ class CheckboxStyleWidget {
     /** Hides the menu and cleans up all resources */
     hide() {
         if (!this.menuElement) return;
+        if (this.tapSelected && Platform.isMobile) {
+            this.tapSelected = false;
+            this.closing = true;
+            this.menuElement.addClass('is-closing');
+            window.setTimeout(() => this.hide(), GHOST_CLICK_GUARD_MS);
+            return;
+        }
         this.cleanup();
         // Remove any orphaned tooltips that might still be showing
         activeDocument.querySelectorAll('.tooltip, [class*="tooltip"]').forEach(el => el.remove());
@@ -719,7 +729,10 @@ class CheckboxStyleWidget {
             if (deltaX < SCROLL_THRESHOLD && deltaY < SCROLL_THRESHOLD && duration < TAP_TIME_THRESHOLD) {
                 e.preventDefault();
                 e.stopPropagation();
-                this.handleStyleSelection(li);
+                if (!this.closing) {
+                    this.tapSelected = true;
+                    this.handleStyleSelection(li);
+                }
             }
             touchStart = null;
         }, { signal, passive: false });

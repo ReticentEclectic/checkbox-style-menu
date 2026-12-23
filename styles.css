@@ -517,3 +517,9 @@
     user-select: none;
     -webkit-touch-callout: none;
 }
+
+/* Keeps a tapped mobile menu in place, unseen, so the tap cannot reach the editor. */
+.checkbox-style-menu-widget[role="menu"].is-closing {
+    opacity: 0;
+    transition: none;
+}
