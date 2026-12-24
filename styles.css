@@ -6,9 +6,9 @@
     --menu-border: var(--background-modifier-border);
     --menu-shadow: var(--background-modifier-box-shadow);
     --menu-hover: var(--background-modifier-hover);
-    --menu-border-radius: 4px;
-    --menu-gap: 2px;
-    --menu-padding: 4px 3px;
+    --menu-border-radius: 8px;
+    --menu-gap: 4px;
+    --menu-padding: 6px;
 }
 
 /* =========================
@@ -23,8 +23,9 @@
     z-index: 1000;
     box-sizing: border-box;
     display: flex;
+    flex-direction: column;
     justify-content: flex-start;
-    align-items: flex-start;
+    align-items: stretch;
 }
 
 /* =========================
@@ -62,24 +63,53 @@
     padding: 0;
     width: 100%;
     box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(26px, 1fr));
+    align-items: center;
+    justify-items: center;
     gap: var(--menu-gap);
 }
 
 .checkbox-style-menu-widget[role="menu"] li {
-    padding: var(--menu-gap);
-    margin: var(--menu-gap) 0;
+    padding: 6px;
+    margin: 0;
     cursor: pointer;
     display: flex;
-    justify-content: flex-start;
+    justify-content: center;
     align-items: center;
     position: relative;
-    width: auto;
+    width: 100%;
     box-sizing: border-box;
-    border-radius: var(--menu-gap);
+    border-radius: 6px;
     transition: background-color 0.1s ease;
+}
+
+.checkbox-style-menu-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    margin-top: 6px;
+    padding: 6px 4px 2px;
+    border-top: 1px solid var(--menu-border);
+    font-size: var(--font-ui-small);
+    line-height: 1.2;
+    box-sizing: border-box;
+}
+
+.checkbox-style-menu-footer-label {
+    color: var(--text-accent);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.checkbox-style-menu-footer-symbol {
+    color: var(--text-muted);
+    font-family: var(--font-monospace);
+    flex-shrink: 0;
 }
 
 .checkbox-style-menu-widget li:hover {
@@ -124,13 +154,16 @@
 }
 
 .is-mobile .checkbox-style-menu-widget[role="menu"] ul {
-    flex-direction: row;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(36px, 1fr));
+    overflow-x: hidden;
+    overflow-y: auto;
+    max-height: 60vh;
     scrollbar-width: none;
     -ms-overflow-style: none;
     scroll-behavior: smooth;
     -webkit-overflow-scrolling: touch;
-    width: auto; /* Sized by its items; max-width below makes it scroll once the menu hits its cap */
+    width: auto;
     max-width: 100%;
     box-sizing: border-box;
 }

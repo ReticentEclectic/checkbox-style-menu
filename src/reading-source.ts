@@ -1,7 +1,14 @@
 export const CHECKBOX_REGEX = /^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]\s*(.*)$/;
 export const CHECKBOX_SYMBOL_REGEX = /(?:[-*+]|\d+[.)])\s+\[(.)\]/;
 
-const TASK_SOURCE_REGEX = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)(.)(\])([^\r\n]*)(\r?)$/;
+const TASK_MARKER_REGEX = /^([\t ]*(?:>[\t ]*)*(?:[-+*]|\d+[.)])[\t ]+\[)([^\]\r\n])(\])(?=[\t ]|\r?$)/;
+const TASK_SOURCE_REGEX = /^([\t ]*(?:>[\t ]*)*(?:[-*+]|\d+[.)])[\t ]+\[)([^\]\r\n])(\])((?:[\t ][^\r\n]*)?)(\r?)$/;
+
+/** Match only a real task marker at the start of a line (never brackets in task descriptions). */
+export function taskMarker(line: string): { symbol: string; offset: number } | null {
+    const match = TASK_MARKER_REGEX.exec(line);
+    return match ? { symbol: match[2], offset: match[1].length } : null;
+}
 
 /** Map a task using renderer coordinates and verify the original source. */
 export function resolveTaskLine(
