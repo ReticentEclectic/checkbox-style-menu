@@ -1,4 +1,4 @@
-import { Plugin, MarkdownRenderer, MarkdownRenderChild, MarkdownPostProcessorContext, TFile, PluginSettingTab, App, Setting, ToggleComponent, SettingDefinition, SettingDefinitionItem, Editor, MarkdownView, MarkdownFileInfo, Platform, Notice, debounce } from 'obsidian';
+import { Plugin, MarkdownRenderer, MarkdownRenderChild, MarkdownPostProcessorContext, TFile, PluginSettingTab, App, Setting, ToggleComponent, SettingDefinition, SettingDefinitionItem, Editor, MarkdownView, MarkdownFileInfo, Platform, Notice, apiVersion, debounce } from 'obsidian';
 import { EditorView, ViewPlugin } from '@codemirror/view';
 import { StateField, StateEffect } from '@codemirror/state';
 import { createPopper, Instance as PopperInstance, Placement } from '@popperjs/core';
@@ -422,6 +422,8 @@ class CheckboxStyleWidget {
     private abortController: AbortController | null = null;
     private cleanupScrollIndicators?: () => void;
     private destroyed = false;
+    private tapSelected = false;
+    private closing = false;
     private renderChild: MarkdownRenderChild | null = null;
 
     constructor(
@@ -444,6 +446,13 @@ class CheckboxStyleWidget {
     /** Hides the menu and cleans up all resources */
     hide() {
         if (this.destroyed || !this.menuElement) return;
+        if (this.tapSelected && Platform.isMobile) {
+            this.tapSelected = false;
+            this.closing = true;
+            this.menuElement.addClass('is-closing');
+            window.setTimeout(() => this.hide(), GHOST_CLICK_GUARD_MS);
+            return;
+        }
         this.cleanup();
         // Remove any orphaned tooltips that might still be showing
         activeDocument.querySelectorAll('.tooltip, [class*="tooltip"]').forEach(el => el.remove());
