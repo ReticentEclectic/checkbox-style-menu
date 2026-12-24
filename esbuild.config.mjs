@@ -1,6 +1,7 @@
 import esbuild from "esbuild";
 import process from "process";
 import { builtinModules } from "node:module";
+import { existsSync, readFileSync } from "node:fs";
 
 const banner =
 `/*
@@ -10,6 +11,14 @@ if you want to view the source, please visit the github repository of this plugi
 `;
 
 const prod = (process.argv[2] === "production");
+
+// The About page's "What's new" card shows a short summary from whats-new/<version>.md
+// (the full release notes stay in release-notes/ for GitHub). A release only ships
+// main.js, manifest.json and styles.css, so the summary is baked into the bundle here.
+// Empty (and the card is hidden) when there's no summary file for this version.
+const { version } = JSON.parse(readFileSync("manifest.json", "utf8"));
+const whatsNewPath = `whats-new/${version}.md`;
+const whatsNew = existsSync(whatsNewPath) ? readFileSync(whatsNewPath, "utf8") : "";
 
 const context = await esbuild.context({
 	banner: {
@@ -39,6 +48,7 @@ const context = await esbuild.context({
 	treeShaking: true,
 	outfile: "main.js",
 	minify: prod,
+	define: { __WHATS_NEW__: JSON.stringify(whatsNew) },
 });
 
 if (prod) {

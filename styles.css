@@ -241,6 +241,39 @@
     min-width: 0;
 }
 
+/* --- About page (settings tab) --- */
+
+/* The "What's new" row is a full-width card: hide the row's own (empty) name and
+   control, and let the rendered summary fill it */
+.checkbox-style-menu-about-notes {
+    flex-wrap: wrap;
+}
+
+.checkbox-style-menu-about-notes > .setting-item-info,
+.checkbox-style-menu-about-notes > .setting-item-control {
+    display: none;
+}
+
+.checkbox-style-menu-about-notes > .checkbox-style-menu-about-card {
+    flex: 1 1 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 8px 16px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background-color: var(--background-secondary);
+}
+
+/* Keep the card's padding even: no extra margin above the first or below the last
+   block of rendered markdown */
+.checkbox-style-menu-about-notes .checkbox-style-menu-about-card > :first-child {
+    margin-top: 0;
+}
+
+.checkbox-style-menu-about-notes .checkbox-style-menu-about-card > :last-child {
+    margin-bottom: 0;
+}
+
 /* --- Style toggle rows (settings tab) --- */
 
 /* Compact rows, with the toggle vertically centered against the checkbox preview */
@@ -350,15 +383,40 @@
 }
 
 /* Wrapper carries the theme classes purely so per-symbol theming resolves on the
-   li; it must not contribute a box of its own */
+   li. It can't be removed from layout (the "contents" display value is only
+   partially supported), so instead it becomes a neutral box: shrink-to-fit,
+   centered, and with every size, spacing and decoration property a theme might
+   set zeroed. */
 .checkbox-cycle-chip .checkbox-cycle-chip-wrapper.markdown-source-view.mod-cm6 {
-    display: contents;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    position: static;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible;
 }
 
-/* Remove the ul's own box entirely so its width/alignment can't matter - the li
-   becomes a direct flex item of the chip */
+/* Same treatment for the ul, so its width/alignment/indent can't matter - the li
+   sits centered inside it, and the chip centers the whole stack */
 .checkbox-cycle-chip .checkbox-cycle-chip-wrapper.markdown-source-view.mod-cm6 .checkbox-cycle-chip-list {
-    display: contents;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
 /* Shrink the li to its content (just the checkbox - the rendered markup has no
@@ -375,8 +433,8 @@
 
 /* The checkbox <input> carries a baked-in negative left margin from the theme
    (e.g. margin: 0 0 0 -22.5px), meant to pull it back into a normal task-list's
-   marker/indent space. We've stripped that space entirely (ul/li collapsed via
-   display: contents), so the same negative margin would drag the checkbox off to
+   marker/indent space. We've stripped that space entirely (ul/li neutralized
+   above), so the same negative margin would drag the checkbox off to
    the left instead. */
 .checkbox-cycle-chip .checkbox-cycle-chip-wrapper.markdown-source-view.mod-cm6 .checkbox-cycle-chip-list .checkbox-cycle-chip-item .checkbox-cycle-chip-checkbox {
     margin: 0;
@@ -491,4 +549,10 @@
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
+}
+
+/* Keeps a tapped mobile menu in place, unseen, so the tap cannot reach the editor. */
+.checkbox-style-menu-widget[role="menu"].is-closing {
+    opacity: 0;
+    transition: none;
 }

@@ -42,8 +42,19 @@ jobs:
           if [ ! -f "release-notes/$version.md" ]; then
             echo "::error::Missing release-notes/$version.md"; exit 1
           fi
+          if [ ! -f "whats-new/$version.md" ]; then
+            echo "::error::Missing whats-new/$version.md (the short summary shown on the About page)"; exit 1
+          fi
+          if ! grep -q '[^[:space:]]' "whats-new/$version.md"; then
+            echo "::error::whats-new/$version.md is empty"; exit 1
+          fi
           if ! git merge-base --is-ancestor origin/main HEAD; then
             echo "::error::origin/main has commits this tag does not include. Merge them, re-tag, and push again."; exit 1
+          fi
+          # The workflow's token cannot push workflow file changes to main, which
+          # would fail the last step after the release is already published.
+          if ! git diff --quiet origin/main HEAD -- .github/workflows; then
+            echo "::error::Workflow files differ from origin/main. Push that change to main first, then re-tag."; exit 1
           fi
 
       - name: Install dependencies (exactly as locked)

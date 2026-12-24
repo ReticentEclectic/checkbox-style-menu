@@ -14,6 +14,17 @@ import {
 import { resolveTaskLine, replaceTaskSymbol, taskMarker } from './reading-source';
 
 /**
+ * The short "What's new" summary shown on the About page: the contents of
+ * whats-new/<manifest version>.md, baked in by esbuild at build time (see
+ * esbuild.config.mjs) because a release only ships main.js, manifest.json and
+ * styles.css. Empty when there's no summary file for this version.
+ */
+declare const __WHATS_NEW__: string;
+
+const REPO_URL = 'https://github.com/ReticentEclectic/checkbox-style-menu';
+const SUPPORT_URL = 'https://ko-fi.com/ReticentEclectic';
+
+/**
  * INTERFACES AND TYPES
  * Define the data structures used throughout the plugin
  */
@@ -115,6 +126,7 @@ const DEFAULT_SETTINGS: CheckboxStyleSettings = {
 const SCROLL_THRESHOLD = 10;      // Pixels of movement before canceling long-press
 const TAP_TIME_THRESHOLD = 300;   // Maximum duration for a tap vs. long-press
 const MOBILE_MENU_GUTTER = 8;     // Px kept between the mobile menu and the screen edges (keep in sync with styles.css)
+const GHOST_CLICK_GUARD_MS = 10; // How long a tapped mobile menu stays (invisible) to absorb the tap
 
 /**
  * CODEMIRROR STATE EFFECTS
@@ -728,10 +740,25 @@ class CheckboxStyleWidget {
             if (deltaX < SCROLL_THRESHOLD && deltaY < SCROLL_THRESHOLD && duration < TAP_TIME_THRESHOLD) {
                 e.preventDefault();
                 e.stopPropagation();
-                this.handleStyleSelection(li);
+                if (!this.closing) {
+                    this.tapSelected = true;
+                    this.handleStyleSelection(li);
+                }
             }
             touchStart = null;
         }, { signal, passive: false });
+
+        // The menu lives inside the editor, so everything else a tap on it fires would
+        // bubble up into the editor and Obsidian's own handlers - and in Live Preview, a tap
+        // reaching those moves the cursor to the text under the menu. Stop it here.
+        // Mouse-style events also get preventDefault so focus and the caret can't follow
+        // the tap.
+        for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'touchstart']) {
+            this.menuElement.addEventListener(type, (e: Event) => {
+                e.stopPropagation();
+                if (type === 'mousedown' || type === 'mouseup' || type === 'click') e.preventDefault();
+            }, { signal });
+        }
 
         this.menuElement.addEventListener('touchcancel', () => {
             touchStart = null;
@@ -2031,45 +2058,67 @@ class CheckboxStyleSettingTab extends PluginSettingTab {
                 desc: 'Provide haptic feedback when long pressing checkboxes on mobile.',
                 control: { type: 'toggle', key: 'enableHapticFeedback' }
             },
+            // Each page below is a navigable row on the main settings page, with a short
+            // live summary on the right (displayValue is re-evaluated on each render)
+            {
+                type: 'page',
+                name: 'Menu styles',
+                desc: 'Choose which checkbox styles appear in the menu.',
+                displayValue: () => {
+                    const shown = CHECKBOX_STYLES.filter(style => this.plugin.settings.styles[style.symbol]).length;
+                    return `${shown} of ${CHECKBOX_STYLES.length}`;
+                },
+                items: [
+                    {
+                        type: 'group',
+                        heading: 'Basic',
+                        items: CHECKBOX_STYLES.slice(0, 6).map(style => this.styleToggleDefinition(style))
+                    },
+                    {
+                        type: 'group',
+                        heading: 'Extras',
+                        items: CHECKBOX_STYLES.slice(6).map(style => this.styleToggleDefinition(style))
+                    },
+                    {
+                        name: 'Reset all checkbox style selections to default',
+                        render: (setting) => {
+                            setting.addButton(button => button
+                                .setButtonText('Reset')
+                                .onClick(async () => {
+                                    this.plugin.settings.styles = { ...DEFAULT_SETTINGS.styles };
+                                    await this.plugin.saveSettings();
+                                    // Update the visible toggles in place - no full re-render needed
+                                    this.styleToggles.forEach((toggle, symbol) => {
+                                        toggle.setValue(this.plugin.settings.styles[symbol] ?? false);
+                                    });
+                                    new Notice('Checkbox styles reset to default');
+                                }));
+                        }
+                    }
+                ]
+            },
             // Click-to-cycle override. Off by default so plain clicks keep Obsidian's
             // native [ ] <-> [x] toggle. Editor (Live Preview / Source) only.
             {
+                type: 'page',
                 name: 'Custom checkbox cycle',
-                desc: 'Override what clicking a checkbox cycles through, instead of the default unchecked \u2194 checked toggle.',
-                control: { type: 'toggle', key: 'cycleEnabled' }
-            },
-            {
-                name: 'Cycle',
-                desc: 'Tap a state to change it. Tap + to add another. A state can only appear once in the cycle.',
-                visible: () => this.plugin.settings.cycleEnabled,
-                render: (setting) => this.renderCycleEditor(setting)
-            },
-            { type: 'group', heading: 'Choose which styles to show in the menu' },
-            {
-                type: 'group',
-                heading: 'Basic',
-                items: CHECKBOX_STYLES.slice(0, 6).map(style => this.styleToggleDefinition(style))
-            },
-            {
-                type: 'group',
-                heading: 'Extras',
-                items: CHECKBOX_STYLES.slice(6).map(style => this.styleToggleDefinition(style))
-            },
-            {
-                name: 'Reset all checkbox style selections to default',
-                render: (setting) => {
-                    setting.addButton(button => button
-                        .setButtonText('Reset')
-                        .onClick(async () => {
-                            this.plugin.settings.styles = { ...DEFAULT_SETTINGS.styles };
-                            await this.plugin.saveSettings();
-                            // Update the visible toggles in place - no full re-render needed
-                            this.styleToggles.forEach((toggle, symbol) => {
-                                toggle.setValue(this.plugin.settings.styles[symbol] ?? false);
-                            });
-                            new Notice('Checkbox styles reset to default');
-                        }));
-                }
+                desc: 'What clicking a checkbox cycles through.',
+                displayValue: () => this.plugin.settings.cycleEnabled
+                    ? `On \u00b7 ${this.plugin.settings.cycleStates.length} states`
+                    : 'Off',
+                items: [
+                    {
+                        name: 'Enable custom cycle',
+                        desc: 'Override what clicking a checkbox cycles through, instead of the default unchecked \u2194 checked toggle.',
+                        control: { type: 'toggle', key: 'cycleEnabled' }
+                    },
+                    {
+                        name: 'Cycle',
+                        desc: 'Tap a state to change it. Tap + to add another. A state can only appear once in the cycle.',
+                        visible: () => this.plugin.settings.cycleEnabled,
+                        render: (setting) => this.renderCycleEditor(setting)
+                    }
+                ]
             },
             {
                 type: 'page',
@@ -2091,6 +2140,56 @@ class CheckboxStyleSettingTab extends PluginSettingTab {
                                 visible: () => getTasksCompatibilityUIInfo(this.app).showToggle,
                                 control: { type: 'toggle', key: 'enableTasksCompatibility' }
                             }
+                        ]
+                    }
+                ]
+            },
+            {
+                type: 'page',
+                name: 'About',
+                desc: "What's new, help and support.",
+                displayValue: () => this.plugin.manifest.version,
+                items: [
+                    {
+                        type: 'group',
+                        heading: `What's new in Checkbox Style Menu ${this.plugin.manifest.version}`,
+                        // Nothing to show for a build that has no summary file for its version
+                        visible: () => this.getWhatsNew() !== '',
+                        items: [
+                            {
+                                name: "What's new",
+                                render: (setting) => this.renderWhatsNew(setting)
+                            }
+                        ]
+                    },
+                    {
+                        type: 'group',
+                        items: [
+                            this.aboutLinkDefinition(
+                                'Documentation',
+                                'How to use Checkbox Style Menu, on GitHub.',
+                                'GitHub',
+                                () => `${REPO_URL}#readme`
+                            ),
+                            this.aboutLinkDefinition(
+                                'Found a bug?',
+                                'Post it on GitHub. The plugin and Obsidian versions are filled in for you.',
+                                'Post an issue',
+                                () => this.buildBugReportUrl()
+                            ),
+                            this.aboutLinkDefinition(
+                                'Have an idea?',
+                                'Suggest a feature or an improvement on GitHub.',
+                                'Suggest a feature',
+                                () => this.buildFeatureRequestUrl()
+                            ),
+                            this.aboutLinkDefinition(
+                                'Support Checkbox Style Menu',
+                                'Checkbox Style Menu is free. A coffee keeps it going.',
+                                'Support on Ko-fi',
+                                () => SUPPORT_URL,
+                                true
+                            )
                         ]
                     }
                 ]
@@ -2136,6 +2235,91 @@ class CheckboxStyleSettingTab extends PluginSettingTab {
 
         const uiInfo = getTasksCompatibilityUIInfo(this.app);
         setting.setName(uiInfo.statusMessage).setDesc(uiInfo.detailMessage);
+    }
+
+    /** The short summary baked in at build time for this version ('' if there isn't one) */
+    private getWhatsNew(): string {
+        return (typeof __WHATS_NEW__ === 'string' ? __WHATS_NEW__ : '').trim();
+    }
+
+    /**
+     * Renders the "What's new" summary as markdown into a full-width card inside
+     * its settings row. Returns a cleanup that releases the render child.
+     */
+    private renderWhatsNew(setting: Setting): () => void {
+        const notes = this.getWhatsNew();
+        setting.settingEl.addClass('checkbox-style-menu-about-notes');
+        const card = setting.settingEl.createDiv({ cls: 'checkbox-style-menu-about-card markdown-rendered' });
+
+        const renderChild = new MarkdownRenderChild(card);
+        this.plugin.addChild(renderChild);
+        MarkdownRenderer.render(this.app, notes, card, '', renderChild)
+            .catch(() => card.setText(notes)); // Plain text beats an empty card
+
+        return () => this.plugin.removeChild(renderChild);
+    }
+
+    /**
+     * A row with a name, a description and one button that opens a link.
+     * The URL is built when the button is clicked, so it can include live details
+     * (like the Obsidian version). `highlight` gives the button the accent color.
+     */
+    private aboutLinkDefinition(
+        name: string,
+        desc: string,
+        buttonText: string,
+        getUrl: () => string,
+        highlight = false
+    ): SettingDefinition {
+        return {
+            name,
+            desc,
+            render: (setting) => {
+                setting.addButton(button => {
+                    button
+                        .setButtonText(buttonText)
+                        .onClick(() => {
+                            window.open(getUrl(), '_blank');
+                        });
+                    if (highlight) button.setCta();
+                });
+            }
+        };
+    }
+
+    /** A new-issue link with the versions and platform already filled in */
+    private buildBugReportUrl(): string {
+        const body = [
+            '**What happened?**',
+            '',
+            '',
+            '**What did you expect to happen?**',
+            '',
+            '',
+            '**Steps to reproduce**',
+            '1. ',
+            '',
+            '---',
+            `Checkbox Style Menu: ${this.plugin.manifest.version}`,
+            `Obsidian: ${apiVersion}`,
+            `Platform: ${this.describePlatform()}`
+        ].join('\n');
+
+        return `${REPO_URL}/issues/new?title=${encodeURIComponent('Bug: ')}&body=${encodeURIComponent(body)}`;
+    }
+
+    private buildFeatureRequestUrl(): string {
+        const body = ['**What would you like to see?**', '', ''].join('\n');
+        return `${REPO_URL}/issues/new?title=${encodeURIComponent('Feature request: ')}&body=${encodeURIComponent(body)}`;
+    }
+
+    private describePlatform(): string {
+        if (Platform.isIosApp) return Platform.isTablet ? 'iPadOS' : 'iOS';
+        if (Platform.isAndroidApp) return 'Android';
+        if (Platform.isMacOS) return 'macOS';
+        if (Platform.isWin) return 'Windows';
+        if (Platform.isLinux) return 'Linux';
+        return Platform.isMobile ? 'Mobile' : 'Desktop';
     }
 
     /**
@@ -2273,9 +2457,9 @@ class CheckboxStyleSettingTab extends PluginSettingTab {
      * target, which breaks the chip's own `display: flex; justify-content: center`
      * the same way it previously broke the ul/li. Fix: keep the theme classes off
      * the actual flex/centering container, and put them on an inner wrapper instead
-     * - one that gets neutralized to `display: contents` via a high-specificity
+     * - one that gets neutralized to a plain shrink-to-fit box via a high-specificity
      * stylesheet rule (see styles.css), same technique used on ul/li, so it stays in the ancestor chain for
-     * theming purposes without contributing a box of its own.
+     * theming purposes without contributing any size or spacing of its own.
      */
     private renderCycleChipContent(chip: HTMLElement, symbol: string): void {
         chip.empty();
