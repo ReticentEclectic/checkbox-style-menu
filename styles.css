@@ -119,6 +119,7 @@
 .checkbox-style-menu-widget[role="menu"] li .task-list-item-checkbox {
     margin: 0;
     flex-shrink: 0;
+    pointer-events: none;
 }
 
 .checkbox-style-menu-widget[role="menu"] li p {

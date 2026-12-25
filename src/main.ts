@@ -46,12 +46,14 @@ interface CheckboxStyleSettings {
 interface WidgetState {
     timer: number | null;            // Timer for long-press detection
     lastTarget: HTMLElement | null;  // Last checkbox element that was pressed
+    pressPos: number | null;         // Document pos captured at mousedown/touchstart
     touchStart?: {                   // Touch gesture tracking data
         x: number; 
         y: number; 
         time: number;
     };
     cycleTarget: HTMLElement | null;    // Checkbox mousedown'd while the click-cycle is enabled
+    cyclePos: number | null;            // Document pos captured at mousedown/touchstart for click-cycle
     cycleWasLongPress: boolean;         // Whether that mousedown escalated into a long-press
 }
 
@@ -696,7 +698,7 @@ class CheckboxStyleWidget {
                     e.preventDefault();
                     this.handleStyleSelection(li);
                 }
-            }, { signal });
+            }, { signal, capture: true });
 
             // Desktop: handle scrolling over the menu
             const throttledHandler = throttle(() => {
@@ -908,6 +910,14 @@ class CheckboxStyleWidget {
             window.setTimeout(() => {
                 this.hide();
             }, 20);
+
+            // Fallback: if Obsidian / Tasks ignored the synthetic click, apply directly
+            const access = this.access;
+            window.setTimeout(() => {
+                if (access.read() === currentSymbol) {
+                    void access.write(symbol);
+                }
+            }, 50);
         } else {
             // Use direct text change for precise control
             void this.access.write(symbol);
@@ -1014,7 +1024,14 @@ const pluginInstanceField = StateField.define<CheckboxStyleMenuPlugin | null>({
  * Handles both mouse (desktop) and touch (mobile) input methods
  */
 class InteractionHandler {
-    private state: WidgetState = { timer: null, lastTarget: null, cycleTarget: null, cycleWasLongPress: false };
+    private state: WidgetState = {
+        timer: null,
+        lastTarget: null,
+        pressPos: null,
+        cycleTarget: null,
+        cyclePos: null,
+        cycleWasLongPress: false
+    };
     private abortController: AbortController | null = null;
 
     constructor(private view: EditorView, private plugin: CheckboxStyleMenuPlugin) {
@@ -1031,6 +1048,7 @@ class InteractionHandler {
     private setupEventListeners() {
         this.abortController = new AbortController();
         const { signal } = this.abortController;
+        const doc = this.view.dom.ownerDocument;
 
         if (Platform.isMobile) {
             this.view.dom.addEventListener('touchstart', (event) => this.handleTouchStart(event), { signal, capture: true, passive: false });
@@ -1038,12 +1056,14 @@ class InteractionHandler {
             this.view.dom.addEventListener('touchcancel', () => {
                 this.clearTimer();
                 this.state.lastTarget = null;
+                this.state.pressPos = null;
                 this.state.cycleTarget = null;
+                this.state.cyclePos = null;
             }, { signal });
             this.view.dom.addEventListener('touchmove', (event) => this.handleTouchMove(event), { signal, passive: false });
         } else {
             this.view.dom.addEventListener('mousedown', (event) => this.handleMouseDown(event), { signal, capture: true });
-            this.view.dom.addEventListener('mouseup', () => this.handleMouseUp(), { signal, capture: true });
+            doc.addEventListener('mouseup', () => this.handleMouseUp(), { signal, capture: true });
             this.view.dom.addEventListener('contextmenu', (event) => this.handleContextMenu(event), { signal, capture: true });
         }
 
@@ -1074,8 +1094,15 @@ class InteractionHandler {
         if (!isValidCheckboxTarget(target)) return;
         if (this.plugin.settings.cycleStates.length < 2) return; // Not a usable cycle
 
+        const pos = this.posForCheckbox(target);
+        if (pos === null) return;
+
+        // Prevent Obsidian/CodeMirror from moving selection onto this line and detaching
+        // the checkbox widget before mouseup/touchend fires.
         event.preventDefault();
+        event.stopPropagation();
         this.state.cycleTarget = target;
+        this.state.cyclePos = pos;
         this.state.cycleWasLongPress = false;
     }
 
@@ -1101,11 +1128,11 @@ class InteractionHandler {
     }
 
     /** Writes the next symbol in the configured cycle for the given checkbox */
-    private applyCycleStep(target: HTMLElement) {
+    private applyCycleStep(target: HTMLElement, fallbackPos: number | null = null) {
         const cycle = this.plugin.settings.cycleStates;
 
-        const pos = this.posForCheckbox(target);
-        if (pos === null) return;
+        const pos = this.posForCheckbox(target) ?? fallbackPos;
+        if (pos === null || pos < 0 || pos > this.view.state.doc.length) return;
 
         const line = this.view.state.doc.lineAt(pos);
         const marker = taskMarker(line.text);
@@ -1134,9 +1161,9 @@ class InteractionHandler {
      * Handles successful long-press detection
      * Delegates to the centralized menu trigger method
      */
-    private handleLongPress(target: HTMLElement) {
-        const pos = this.posForCheckbox(target);
-        if (pos === null) return;
+    private handleLongPress(target: HTMLElement, fallbackPos: number | null = null) {
+        const pos = this.posForCheckbox(target) ?? fallbackPos;
+        if (pos === null || pos < 0 || pos > this.view.state.doc.length) return;
 
         // If the click-cycle also armed for this same press, mark it as a long-press
         // so the release handler doesn't also apply a cycle step on top of the menu.
@@ -1175,6 +1202,7 @@ class InteractionHandler {
             // Cancel any pending long-press timer (if both methods enabled)
             this.clearTimer();
             this.state.lastTarget = null;
+            this.state.pressPos = null;
             
             const pos = this.posForCheckbox(target);
             if (pos === null) return;
@@ -1186,6 +1214,7 @@ class InteractionHandler {
     }
 
     private handleMouseDown(event: MouseEvent) {
+        if (!event.isTrusted || event.button !== 0) return;
         const target = event.target as HTMLElement;
         
         // Check if long-press is enabled in settings
@@ -1196,12 +1225,14 @@ class InteractionHandler {
         
         if (isValidCheckboxTarget(target)) {
             this.state.lastTarget = target;
+            this.state.pressPos = this.posForCheckbox(target);
             this.clearTimer();
             
             // Start long-press timer
+            const capturedPos = this.state.pressPos;
             this.state.timer = window.setTimeout(() => {
                 if (this.state.lastTarget === target) { // Ensure mouse is still on same element
-                    this.handleLongPress(target);
+                    this.handleLongPress(target, capturedPos);
                     event.preventDefault(); // Prevent normal click behavior
                 }
             }, this.plugin.settings.longPressDuration);
@@ -1212,17 +1243,20 @@ class InteractionHandler {
         // Mouse released - cancel any pending long-press
         this.clearTimer();
         this.state.lastTarget = null;
+        this.state.pressPos = null;
 
         // Apply the cycle step now, unless this press escalated into a long-press
         // (in which case the style menu is already showing instead)
         if (this.state.cycleTarget) {
             const target = this.state.cycleTarget;
+            const cyclePos = this.state.cyclePos;
             const wasLongPress = this.state.cycleWasLongPress;
             this.state.cycleTarget = null;
+            this.state.cyclePos = null;
             this.state.cycleWasLongPress = false;
 
             if (!wasLongPress) {
-                this.applyCycleStep(target);
+                this.applyCycleStep(target, cyclePos);
             }
         }
     }
