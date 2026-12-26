@@ -9,6 +9,8 @@
     "moduleResolution": "bundler",
     "importHelpers": true,
     "isolatedModules": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "strictNullChecks": true,
     "strict": false,
     "types": ["node"],

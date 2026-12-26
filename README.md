@@ -1,7 +1,7 @@
 
 # Checkbox Style Menu
 
-[![Latest release](https://img.shields.io/github/v/release/ReticentEclectic/checkbox-style-menu)](https://github.com/ReticentEclectic/checkbox-style-menu/releases/latest) [![Downloads](https://img.shields.io/github/downloads/ReticentEclectic/checkbox-style-menu/total)](https://github.com/ReticentEclectic/checkbox-style-menu/releases) [![License](https://img.shields.io/github/license/ReticentEclectic/checkbox-style-menu)](LICENSE) ![Obsidian](https://img.shields.io/badge/Obsidian-%3E%3D1.4.4-7C3AED) [![Build](https://img.shields.io/github/actions/workflow/status/ReticentEclectic/checkbox-style-menu/release.yml)](https://github.com/ReticentEclectic/checkbox-style-menu/actions) [![Stars](https://img.shields.io/github/stars/ReticentEclectic/checkbox-style-menu?style=social)](https://github.com/ReticentEclectic/checkbox-style-menu/stargazers) [![Open issues](https://img.shields.io/github/issues/ReticentEclectic/checkbox-style-menu)](https://github.com/ReticentEclectic/checkbox-style-menu/issues) [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ReticentEclectic)
+[![Latest release](https://img.shields.io/github/v/release/ReticentEclectic/checkbox-style-menu)](https://github.com/ReticentEclectic/checkbox-style-menu/releases/latest) [![Downloads](https://img.shields.io/github/downloads/ReticentEclectic/checkbox-style-menu/total)](https://github.com/ReticentEclectic/checkbox-style-menu/releases) [![License](https://img.shields.io/github/license/ReticentEclectic/checkbox-style-menu)](LICENSE) ![Obsidian](https://img.shields.io/badge/Obsidian-%3E%3D1.13.0-7C3AED) [![Build](https://img.shields.io/github/actions/workflow/status/ReticentEclectic/checkbox-style-menu/release.yml)](https://github.com/ReticentEclectic/checkbox-style-menu/actions) [![Stars](https://img.shields.io/github/stars/ReticentEclectic/checkbox-style-menu?style=social)](https://github.com/ReticentEclectic/checkbox-style-menu/stargazers) [![Open issues](https://img.shields.io/github/issues/ReticentEclectic/checkbox-style-menu)](https://github.com/ReticentEclectic/checkbox-style-menu/issues) [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ReticentEclectic)
 
 Provides an intuitive menu for quickly changing checkbox styles in [Obsidian](https://obsidian.md)
 
@@ -74,7 +74,7 @@ Choose your preferred method in settings:
 - **Right-click**: Right-click a checkbox to open the menu
 - **Hotkey**: Assign a custom keyboard shortcut in **Settings → Hotkeys**
 
-Long-press and right-click work in Live Preview and Reading mode. The hotkey works while editing.
+Long-press and right-click work in Live Preview and Reading mode. On mobile, a long-press always opens the menu. The hotkey works while editing, including in Source mode.
 
 ### Cycling Without the Menu
 
@@ -82,6 +82,7 @@ The **Cycle checkbox status** command works like Obsidian's built-in **Toggle ch
 
 - **On a checkbox:** advances it to the next state in place, with no menu. Without a custom cycle, it toggles between unchecked and checked
 - **On a list item or plain line:** creates a checkbox (`- text` → `- [ ] text`, `text` → `- [ ] text`)
+- **On a selection:** applies to every selected line
 
 ### Desktop
 
@@ -111,7 +112,7 @@ Access plugin settings through: **Settings → Community Plugins → Checkbox S
 You can enable/disable any of the 22 available checkbox styles:
 
 1. Go to plugin settings
-2. Under "Choose which styles to show in the menu"
+2. Open **Menu styles**
 3. Toggle individual styles on/off
 4. Only enabled styles will appear in the selection menu
 
@@ -121,14 +122,14 @@ By default, clicking a checkbox toggles between unchecked (`[ ]`) and checked (`
 
 ### Enabling a Custom Cycle
 
-1. Go to plugin settings and toggle on **Custom checkbox cycle**
+1. Go to plugin settings, open **Custom checkbox cycle** and toggle on **Enable custom cycle**
 2. Tap any state in the cycle to reassign it
 3. Tap **+ Add** to add another state (a state can only appear once in the cycle)
 4. Once the cycle has 3 or more states, a remove (×) button appears on each one to remove it
 
 Clicking a checkbox now steps through your states in order, wrapping back to the first state after the last.
 
-The custom click cycle applies in Live Preview and Reading mode.
+The custom click cycle applies in Live Preview and Reading mode. In Reading mode that includes embedded notes. In Live Preview, checkboxes inside callouts, embeds and query results keep their normal behavior.
 
 ## Compatibility
 
@@ -142,24 +143,24 @@ The custom click cycle applies in Live Preview and Reading mode.
 
 ### Tasks Plugin Integration
 
-Optional integration with the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin. When enabled, Tasks can add done dates when you mark checkboxes as *complete* using the Checkbox Style Menu.
+Optional integration with the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin. When enabled, Tasks updates its done dates, cancelled dates and recurring tasks when you mark checkboxes as *complete* or *to-do* using the style menu, your custom cycle or the **Cycle checkbox status** command. The state you pick is always the state you get, whatever status order is set up in Tasks.
 
 #### Enabling Tasks Integration
 
 1. Install and enable the Tasks plugin
 2. Open **Settings → Community Plugins → Checkbox Style Menu**
-3. Expand the **Advanced** section
+3. Open **Advanced**
 4. Toggle on **Enable Tasks plugin integration**
 
 #### Known Limitations
 
-- **Cancelled → Complete**
-	Changing from `[-]` (cancelled) → `[x]` (complete) will not trigger a done date. This is because this transition is not part of Tasks’ normal completion workflow. To add a done date, Tasks expects the sequence `[-]` → `[ ]` → `[x]`.
-
 - **Complete → Custom State**
 	Changing from `[x]` (completed) → `any custom checkbox style` (such as `[!]`, `[?]`, or `[>]`) will not remove the done date. This is because Tasks expects the sequence `[x]` → `[ ]` to remove it.
 
-All other transitions (such as `[ ]` → `[x]`, `[!]` → `[x]`, or `[x]` → `[ ]`) work seamlessly with Tasks' done date feature.
+All other transitions (such as `[ ]` → `[x]`, `[-]` → `[x]`, or `[x]` → `[ ]`) work seamlessly with Tasks' done date feature.
+
+- **Right-click in Reading mode**
+	Tasks has its own right-click menu on checkboxes in Reading mode. To use that one, set **Menu trigger method** to *Long-press only*.
 
 **Note:** The **Set done date on every completed task** feature must be enabled in Tasks' settings for this integration to work.
 
