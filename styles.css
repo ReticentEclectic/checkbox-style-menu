@@ -523,3 +523,93 @@
     opacity: 0;
     transition: none;
 }
+
+/* Optional four-column layout, shared with the settings preview. */
+.checkbox-style-menu-widget.is-grid {
+    flex-direction: column;
+    align-items: stretch;
+    width: 168px;
+    max-width: calc(100vw - 16px);
+    padding: 6px;
+    border-radius: 8px;
+}
+
+.is-mobile .checkbox-style-menu-widget.is-grid {
+    width: 204px;
+}
+
+.checkbox-style-menu-widget.is-grid[role="menu"] ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 2px;
+    max-height: 60vh;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.checkbox-style-menu-widget.is-grid[role="menu"] li {
+    margin: 0;
+    min-width: 0;
+    min-height: 34px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 5px;
+}
+
+.is-mobile .checkbox-style-menu-widget.is-grid[role="menu"] li {
+    min-height: 44px;
+}
+
+.checkbox-style-menu-widget.is-grid li:is(:hover, :focus-within) {
+    background: var(--background-modifier-hover);
+}
+
+.checkbox-style-menu-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 5px 1px;
+    margin-top: 5px;
+    border-top: 1px solid var(--background-modifier-border);
+    font-size: var(--font-ui-small);
+    color: var(--text-muted);
+}
+
+.checkbox-style-menu-footer code {
+    white-space: pre;
+    font: inherit;
+    font-family: var(--font-monospace);
+    color: var(--text-normal);
+    background: var(--background-secondary);
+    padding: 2px 5px;
+    border-radius: 4px;
+}
+
+.checkbox-menu-layout {
+    flex-wrap: wrap;
+}
+
+.checkbox-menu-layout > .setting-item-control {
+    margin-inline-start: auto;
+}
+
+.checkbox-menu-preview:not(:empty) {
+    min-width: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-basis: 100%;
+    justify-content: center;
+    padding: 16px;
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.checkbox-menu-preview:empty {
+    display: none;
+}
+
+.checkbox-menu-preview > .checkbox-style-menu-widget {
+    z-index: auto;
+}
