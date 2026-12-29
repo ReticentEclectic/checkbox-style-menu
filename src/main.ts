@@ -1,7 +1,8 @@
 import { Plugin, MarkdownRenderer, MarkdownRenderChild, MarkdownPostProcessorContext, Component, TFile, PluginSettingTab, App, Setting, ToggleComponent, SettingDefinition, SettingDefinitionItem, Editor, EditorChange, MarkdownView, MarkdownFileInfo, editorInfoField, setTooltip, Platform, Notice, apiVersion, debounce, parseLinktext, resolveSubpath } from 'obsidian';
 import { EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { StateField, StateEffect, MapMode, ChangeDesc } from '@codemirror/state';
-import { createPopper, Instance as PopperInstance, Placement } from '@popperjs/core';
+import { createPopper, detectOverflow, Instance as PopperInstance, Modifier, Placement } from '@popperjs/core';
+import { bindGridStatus, gridStatus } from './grid-status.ts';
 import { getTasksCompatibilityUIInfo, getTasksToggle, shouldShowTasksNotice, showTasksNotice } from './plugin-compatibility.ts';
 import { locateTask, resolveTaskSource, replaceTaskInSource, type TaskSource } from './reading-source.ts';
 import { changeTaskLine, minimalEdit, parseTaskLine } from './task-line.ts';
@@ -122,6 +123,7 @@ const DEFAULT_SETTINGS: CheckboxStyleSettings = {
 const SCROLL_THRESHOLD = 10;      // Pixels of movement before canceling long-press
 const TAP_TIME_THRESHOLD = 300;   // Maximum duration for a tap vs. long-press
 const MOBILE_MENU_GUTTER = 8;     // Px kept between the mobile menu and the screen edges (keep in sync with styles.css)
+const MOBILE_MENU_OFFSET = 12;    // Space between the target and the menu
 const GHOST_CLICK_GUARD_MS = 10; // How long a tapped mobile menu stays (invisible) to absorb the tap
 
 /**
@@ -448,21 +450,16 @@ async function renderStyleMenu(plugin: CheckboxStyleMenuPlugin, menu: HTMLElemen
     const markdown = styles.map(style => `- [${style.symbol}] `).join('\n');
     await MarkdownRenderer.render(plugin.app, markdown, menu, '', child);
 
-    const initial = styles.find(style => style.symbol === current) ?? styles[0];
-    let showStatus: ((style: typeof initial) => void) | undefined;
+    let bindStatus: ReturnType<typeof bindGridStatus> | undefined;
     if (grid) {
         const footer = menu.createDiv({ cls: 'checkbox-style-menu-footer' });
         const label = footer.createSpan();
         const marker = footer.createEl('code');
-        showStatus = style => {
+        const initial = gridStatus(current, styles[0], CHECKBOX_STYLES);
+        bindStatus = bindGridStatus(initial, style => {
             label.textContent = style.description;
             marker.textContent = `[${style.symbol}]`;
-        };
-        showStatus(initial);
-        menu.addEventListener('mouseleave', () => {
-            if (!menu.matches(':focus-within')) showStatus?.(initial);
         });
-        menu.addEventListener('focusout', () => showStatus?.(initial));
     }
 
     menu.querySelectorAll('li').forEach((li, index) => {
@@ -472,11 +469,8 @@ async function renderStyleMenu(plugin: CheckboxStyleMenuPlugin, menu: HTMLElemen
         li.setAttribute('role', 'menuitem');
         li.setAttribute('aria-label', style.description);
         li.tabIndex = 0;
-        if (showStatus) {
-            const update = () => showStatus?.(style);
-            li.addEventListener('mouseenter', update);
-            li.addEventListener('focusin', update);
-            li.addEventListener('pointerdown', update);
+        if (bindStatus) {
+            bindStatus(li, style);
         } else {
             setTooltip(li, style.description, { placement: Platform.isMobile ? 'top' : 'right' });
         }
@@ -507,8 +501,8 @@ class CheckboxStyleWidget {
     ) {}
 
     /** Main entry point: creates and displays the style menu */
-    async show() {
-        await this.createMenu();
+    async show(openingSymbol?: string) {
+        await this.createMenu(openingSymbol);
         if (!this.menuElement) return;
         this.setupPopper();           // Position the menu relative to checkbox
         if (!this.menuElement.hasClass('is-grid')) this.setupScrollIndicators();
@@ -537,7 +531,7 @@ class CheckboxStyleWidget {
      * Creates the menu DOM structure and populates it with enabled checkbox styles
      * Uses Obsidian's markdown renderer to ensure consistent checkbox appearance
      */
-    private async createMenu() {
+    private async createMenu(openingSymbol?: string) {
         this.menuElement = createDiv({
             cls: 'checkbox-style-menu-widget',
             attr: { role: 'menu' } // Accessibility
@@ -545,7 +539,7 @@ class CheckboxStyleWidget {
 
         this.renderChild = this.plugin.addChild(new MarkdownRenderChild(this.menuElement));
         this.shownStyles = this.plugin.getEnabledStyles().map(style => style.symbol);
-        const current = this.plugin.settings.menuLayout === 'grid' ? this.access.read() : null;
+        const current = this.plugin.settings.menuLayout === 'grid' ? openingSymbol ?? this.access.read() : null;
         await renderStyleMenu(this.plugin, this.menuElement, this.renderChild, current);
 
         // Append to editor container to ensure proper positioning context
@@ -571,16 +565,36 @@ class CheckboxStyleWidget {
         // old post-hoc `style.left` nudge, which ran after preventOverflow and undid it.
         const alignSkidding = Platform.isMobile ? this.measureFirstCheckboxSkidding() : 0;
 
+        const mobileGrid = Platform.isMobile && this.menuElement.hasClass('is-grid');
+        const fitGrid: Modifier<'fitGrid', object> = {
+            name: 'fitGrid',
+            enabled: mobileGrid,
+            phase: 'beforeRead',
+            fn: ({ state }) => {
+                // Measure the reference against the menu's clipping parents. Size the
+                // grid before flip runs so at least one side fits, even with a keyboard.
+                const { top, bottom } = detectOverflow(state, {
+                    elementContext: 'reference', altBoundary: true, padding: MOBILE_MENU_GUTTER
+                });
+                const height = Math.max(0, Math.floor(Math.max(-top, -bottom) - MOBILE_MENU_OFFSET));
+                const menu = state.elements.popper;
+                menu.setCssProps({ '--checkbox-grid-height': `${height}px` });
+                state.rects.popper.height = menu.getBoundingClientRect().height;
+            }
+        };
+
         const baseModifiers = [
+            fitGrid,
             { 
                 name: 'offset', 
                 options: { 
-                    offset: Platform.isMobile ? [alignSkidding, 12] : [-8, 6] // Spacing from checkbox
+                    offset: Platform.isMobile ? [alignSkidding, MOBILE_MENU_OFFSET] : [-8, 6] // Spacing from checkbox
                 } 
             },
             { 
                 name: 'flip', 
                 options: { 
+                    padding: mobileGrid ? MOBILE_MENU_GUTTER : 0,
                     // Fallback positions if primary placement doesn't fit
                     fallbackPlacements: Platform.isMobile ? 
                         ['bottom-start'] : ['right-start'] 
@@ -972,7 +986,8 @@ const checkboxWidgetState = StateField.define<{
                     hide: () => view.dispatch({ effects: hideWidgetEffect.of(undefined) })
                 };
                 widget = new CheckboxStyleWidget(plugin, target, triggeredBy, access);
-                void widget.show();
+                // The view still has the previous state until this transaction finishes.
+                void widget.show(task.symbol);
                 
             } else if (effect.is(hideWidgetEffect)) {
                 // Hide current widget and clean up overlay

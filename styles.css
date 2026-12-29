@@ -536,6 +536,7 @@
 
 .is-mobile .checkbox-style-menu-widget.is-grid {
     width: 204px;
+    max-height: var(--checkbox-grid-height, none);
 }
 
 .checkbox-style-menu-widget.is-grid[role="menu"] ul {
@@ -543,6 +544,7 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     width: 100%;
     gap: 2px;
+    min-height: 0;
     max-height: 60vh;
     overflow: auto;
     overscroll-behavior: contain;
@@ -567,6 +569,7 @@
 
 .checkbox-style-menu-footer {
     display: flex;
+    flex-shrink: 0;
     justify-content: space-between;
     align-items: center;
     gap: 4px;
