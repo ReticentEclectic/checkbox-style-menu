@@ -1050,7 +1050,13 @@ class InteractionHandler {
         }
         // Should a browser still send a click after a tap we handled, don't advance twice
         if (Date.now() - this.lastTouchCycle < TAP_TIME_THRESHOLD) return;
-        this.applyCycleStep(event.target as HTMLElement);
+        // The browser puts a checkbox back to how it was once a prevented click is over, which
+        // would undo what the editor draws. So the task changes after that.
+        const target = event.target as HTMLElement;
+        window.setTimeout(() => {
+            const checkbox = this.abortController && this.getPressedCheckbox(target);
+            if (checkbox) this.applyCycleStep(checkbox);
+        }, 0);
     }
 
     /** Remembers which task a press is on, as the editor may redraw its checkbox before the release */
