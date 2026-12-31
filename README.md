@@ -93,7 +93,7 @@ The **Cycle checkbox status** command works like Obsidian's built-in **Toggle ch
 ### Mobile
 
 1. **Long-press** a checkbox
-2. A scrollable horizontal menu appears above or below the checkbox
+2. The default horizontal menu or optional four-column grid appears above or below the checkbox
 3. **Tap** any style to apply it
 
 ## Configuration
@@ -102,6 +102,7 @@ Access plugin settings through: **Settings → Community Plugins → Checkbox S
 
 ### Available Options
 
+- **Menu layout**: Classic (default) keeps the desktop column and mobile row. Choose **4-column grid** for a footer showing the status and Markdown marker on hover or focus. Click the eye beside the dropdown to preview enabled styles without changing a note.
 - **Long Press Duration (Desktop)**: Adjust how long to hold before the menu appears (100-1000ms)
 - **Long Press Duration (Mobile)**: Separate timing for mobile devices (200-1500ms)
 - **Enable Haptic Feedback**: Toggle vibration feedback on mobile devices

@@ -1,7 +1,8 @@
 import { Plugin, MarkdownRenderer, MarkdownRenderChild, MarkdownPostProcessorContext, Component, TFile, PluginSettingTab, App, Setting, ToggleComponent, SettingDefinition, SettingDefinitionItem, Editor, EditorChange, MarkdownView, MarkdownFileInfo, editorInfoField, setTooltip, Platform, Notice, apiVersion, debounce, parseLinktext, resolveSubpath } from 'obsidian';
 import { EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { StateField, StateEffect, MapMode, ChangeDesc } from '@codemirror/state';
-import { createPopper, Instance as PopperInstance, Placement } from '@popperjs/core';
+import { createPopper, detectOverflow, Instance as PopperInstance, Modifier, Placement } from '@popperjs/core';
+import { bindGridStatus, gridStatus } from './grid-status.ts';
 import { getTasksCompatibilityUIInfo, getTasksToggle, shouldShowTasksNotice, showTasksNotice } from './plugin-compatibility.ts';
 import { locateTask, resolveTaskSource, replaceTaskInSource, type TaskSource } from './reading-source.ts';
 import { changeTaskLine, minimalEdit, parseTaskLine } from './task-line.ts';
@@ -24,6 +25,7 @@ const SUPPORT_URL = 'https://ko-fi.com/ReticentEclectic';
 
 /** Configuration settings for checkbox style behavior and appearance */
 interface CheckboxStyleSettings {
+    menuLayout: 'classic' | 'grid';
     styles: { [symbol: string]: boolean };                 // Which checkbox styles are enabled in the menu
     triggerMethod: 'long-press' | 'right-click' | 'both';  // How to trigger the menu
     longPressDuration: number;                             // Desktop long-press duration in milliseconds
@@ -100,6 +102,7 @@ const CHECKBOX_STYLES = [
 
 /** Default plugin configuration - basic styles enabled by default */
 const DEFAULT_SETTINGS: CheckboxStyleSettings = {
+    menuLayout: 'classic',
     styles: Object.fromEntries(
         CHECKBOX_STYLES.map(style => [style.symbol, [' ', '/', 'x', '-'].includes(style.symbol)])
     ),
@@ -120,6 +123,7 @@ const DEFAULT_SETTINGS: CheckboxStyleSettings = {
 const SCROLL_THRESHOLD = 10;      // Pixels of movement before canceling long-press
 const TAP_TIME_THRESHOLD = 300;   // Maximum duration for a tap vs. long-press
 const MOBILE_MENU_GUTTER = 8;     // Px kept between the mobile menu and the screen edges (keep in sync with styles.css)
+const MOBILE_MENU_OFFSET = 12;    // Space between the target and the menu
 const GHOST_CLICK_GUARD_MS = 10; // How long a tapped mobile menu stays (invisible) to absorb the tap
 
 /**
@@ -432,6 +436,47 @@ class OverlayManager {
     }
 }
 
+// Shared by the live widget and the read-only settings preview.
+async function renderStyleMenu(plugin: CheckboxStyleMenuPlugin, menu: HTMLElement,
+    child: MarkdownRenderChild, current: string | null) {
+    const styles = plugin.getEnabledStyles();
+    if (!styles.length) {
+        menu.textContent = 'No styles enabled';
+        return;
+    }
+
+    const grid = plugin.settings.menuLayout === 'grid';
+    menu.toggleClass('is-grid', grid);
+    const markdown = styles.map(style => `- [${style.symbol}] `).join('\n');
+    await MarkdownRenderer.render(plugin.app, markdown, menu, '', child);
+
+    let bindStatus: ReturnType<typeof bindGridStatus> | undefined;
+    if (grid) {
+        const footer = menu.createDiv({ cls: 'checkbox-style-menu-footer' });
+        const label = footer.createSpan();
+        const marker = footer.createEl('code');
+        const initial = gridStatus(current, styles[0], CHECKBOX_STYLES);
+        bindStatus = bindGridStatus(initial, style => {
+            label.textContent = style.description;
+            marker.textContent = `[${style.symbol}]`;
+        });
+    }
+
+    menu.querySelectorAll('li').forEach((li, index) => {
+        const style = styles[index];
+        if (!style) return;
+        li.setAttribute('data-style-index', String(index));
+        li.setAttribute('role', 'menuitem');
+        li.setAttribute('aria-label', style.description);
+        li.tabIndex = 0;
+        if (bindStatus) {
+            bindStatus(li, style);
+        } else {
+            setTooltip(li, style.description, { placement: Platform.isMobile ? 'top' : 'right' });
+        }
+    });
+}
+
 /**
  * CHECKBOX STYLE MENU WIDGET
  * The main UI component that displays available checkbox styles
@@ -456,11 +501,11 @@ class CheckboxStyleWidget {
     ) {}
 
     /** Main entry point: creates and displays the style menu */
-    async show() {
-        await this.createMenu();
+    async show(openingSymbol?: string) {
+        await this.createMenu(openingSymbol);
         if (!this.menuElement) return;
         this.setupPopper();           // Position the menu relative to checkbox
-        this.setupScrollIndicators(); // Add scroll hints for mobile horizontal scrolling
+        if (!this.menuElement.hasClass('is-grid')) this.setupScrollIndicators();
         this.setupEventListeners();
         this.startDismissTimeout(Platform.isMobile ? 3000 : 2000); // Auto-hide timer
     }
@@ -486,20 +531,17 @@ class CheckboxStyleWidget {
      * Creates the menu DOM structure and populates it with enabled checkbox styles
      * Uses Obsidian's markdown renderer to ensure consistent checkbox appearance
      */
-    private async createMenu() {
+    private async createMenu(openingSymbol?: string) {
         this.menuElement = createDiv({
             cls: 'checkbox-style-menu-widget',
             attr: { role: 'menu' } // Accessibility
         });
 
-        // Get only the styles that are enabled in settings
-        const enabledStyles = this.plugin.getEnabledStyles();
-        if (enabledStyles.length === 0) {
-            this.menuElement.textContent = 'No styles enabled';
-        } else {
-            await this.renderMenuContent(enabledStyles);
-        }
-        
+        this.renderChild = this.plugin.addChild(new MarkdownRenderChild(this.menuElement));
+        this.shownStyles = this.plugin.getEnabledStyles().map(style => style.symbol);
+        const current = this.plugin.settings.menuLayout === 'grid' ? openingSymbol ?? this.access.read() : null;
+        await renderStyleMenu(this.plugin, this.menuElement, this.renderChild, current);
+
         // Append to editor container to ensure proper positioning context
         if (this.menuElement) this.access.container.appendChild(this.menuElement);
     }
@@ -523,16 +565,36 @@ class CheckboxStyleWidget {
         // old post-hoc `style.left` nudge, which ran after preventOverflow and undid it.
         const alignSkidding = Platform.isMobile ? this.measureFirstCheckboxSkidding() : 0;
 
+        const mobileGrid = Platform.isMobile && this.menuElement.hasClass('is-grid');
+        const fitGrid: Modifier<'fitGrid', object> = {
+            name: 'fitGrid',
+            enabled: mobileGrid,
+            phase: 'beforeRead',
+            fn: ({ state }) => {
+                // Measure the reference against the menu's clipping parents. Size the
+                // grid before flip runs so at least one side fits, even with a keyboard.
+                const { top, bottom } = detectOverflow(state, {
+                    elementContext: 'reference', altBoundary: true, padding: MOBILE_MENU_GUTTER
+                });
+                const height = Math.max(0, Math.floor(Math.max(-top, -bottom) - MOBILE_MENU_OFFSET));
+                const menu = state.elements.popper;
+                menu.setCssProps({ '--checkbox-grid-height': `${height}px` });
+                state.rects.popper.height = menu.getBoundingClientRect().height;
+            }
+        };
+
         const baseModifiers = [
+            fitGrid,
             { 
                 name: 'offset', 
                 options: { 
-                    offset: Platform.isMobile ? [alignSkidding, 12] : [-8, 6] // Spacing from checkbox
+                    offset: Platform.isMobile ? [alignSkidding, MOBILE_MENU_OFFSET] : [-8, 6] // Spacing from checkbox
                 } 
             },
             { 
                 name: 'flip', 
                 options: { 
+                    padding: mobileGrid ? MOBILE_MENU_GUTTER : 0,
                     // Fallback positions if primary placement doesn't fit
                     fallbackPlacements: Platform.isMobile ? 
                         ['bottom-start'] : ['right-start'] 
@@ -540,7 +602,7 @@ class CheckboxStyleWidget {
             },
             { 
                 name: 'preventOverflow', 
-                enabled: Platform.isMobile,  // Only constrain mobile menus to viewport
+                enabled: Platform.isMobile || this.menuElement.hasClass('is-grid'),
                 options: { 
                     boundary: 'viewport',
                     padding: MOBILE_MENU_GUTTER // Keep a small gutter from the screen edges
@@ -630,35 +692,6 @@ class CheckboxStyleWidget {
             ul.removeEventListener('scroll', debouncedScrollUpdate);
             resizeObserver.disconnect();
         };
-    }
-
-    /**
-     * Renders the menu content using Obsidian's markdown system
-     * This ensures checkboxes look identical to those in normal documents
-     */
-    private async renderMenuContent(enabledStyles: Array<{ symbol: string; description: string; enabled: boolean }>) {
-        if (!this.menuElement) return;
-
-        // Create markdown list of checkboxes
-        const markdown = enabledStyles.map(style => `- [${style.symbol}] `).join('\n');
-        const renderChild = new MarkdownRenderChild(this.menuElement);
-        this.renderChild = this.plugin.addChild(renderChild);
-        this.shownStyles = enabledStyles.map(style => style.symbol);
-        
-        // Let Obsidian render the markdown (creates proper checkbox elements)
-        await MarkdownRenderer.render(this.plugin.app, markdown, this.menuElement, '', renderChild);
-
-        // Add metadata and tooltips to each rendered list item
-        this.menuElement?.querySelectorAll('li').forEach((li, index) => {
-            li.setAttribute('data-style-index', index.toString()); // For click handling
-            li.setAttribute('role', 'menuitem'); // Accessibility
-            li.setAttribute('tabindex', '0');     // Keyboard navigation
-            
-            // Show descriptive tooltip on hover
-            setTooltip(li, enabledStyles[index].description, {
-                placement: Platform.isMobile ? 'top' : 'right'
-            });
-        });
     }
 
     /**
@@ -953,7 +986,8 @@ const checkboxWidgetState = StateField.define<{
                     hide: () => view.dispatch({ effects: hideWidgetEffect.of(undefined) })
                 };
                 widget = new CheckboxStyleWidget(plugin, target, triggeredBy, access);
-                void widget.show();
+                // The view still has the previous state until this transaction finishes.
+                void widget.show(task.symbol);
                 
             } else if (effect.is(hideWidgetEffect)) {
                 // Hide current widget and clean up overlay
@@ -1894,6 +1928,7 @@ export default class CheckboxStyleMenuPlugin extends Plugin {
             ...DEFAULT_SETTINGS,
             ...data,
             // Validate each setting individually with proper fallbacks
+            menuLayout: data?.menuLayout === 'grid' ? 'grid' : DEFAULT_SETTINGS.menuLayout,
             styles: this.validateStylesObject(data?.styles),
             triggerMethod: this.validateTriggerMethod(data?.triggerMethod),
             longPressDuration: this.validateDuration(data?.longPressDuration, 100, 1000, 350),
@@ -1998,6 +2033,11 @@ class CheckboxStyleSettingTab extends PluginSettingTab {
         const longPressEnabled = () => this.plugin.settings.triggerMethod !== 'right-click';
 
         return [
+            {
+                name: 'Menu layout',
+                desc: 'Preview the layout with your enabled checkbox styles.',
+                render: setting => this.renderMenuLayout(setting)
+            },
             {
                 name: 'Menu trigger method',
                 desc: 'Choose how to open the checkbox style menu. On mobile, a long-press always opens it.',
@@ -2196,6 +2236,61 @@ class CheckboxStyleSettingTab extends PluginSettingTab {
         if (key === 'enableTasksCompatibility') {
             new Notice(value ? 'Tasks integration enabled!' : 'Tasks integration disabled.');
         }
+    }
+
+    private renderMenuLayout(setting: Setting): () => void {
+        setting.settingEl.addClass('checkbox-menu-layout');
+        const panel = setting.settingEl.createDiv({ cls: 'checkbox-menu-preview' });
+        let child: MarkdownRenderChild | null = null;
+        const clear = () => {
+            if (!child) return;
+            this.plugin.removeChild(child);
+            child.containerEl.remove();
+            child = null;
+        };
+        const preview = () => {
+            clear();
+            const menu = panel.createDiv({
+                cls: 'checkbox-style-menu-widget',
+                attr: { role: 'menu', 'aria-label': 'Menu preview' }
+            });
+            // Keep clicks away from rendered task handlers, including on touch devices.
+            menu.addEventListener('click', event => {
+                event.preventDefault();
+                event.stopPropagation();
+            }, true);
+            child = this.plugin.addChild(new MarkdownRenderChild(menu));
+            void renderStyleMenu(this.plugin, menu, child, null).catch(error => {
+                menu.textContent = 'Could not preview menu';
+                console.error(error);
+            });
+        };
+
+        setting.addDropdown(dropdown => {
+            dropdown.selectEl.setAttribute('aria-label', 'Menu layout');
+            dropdown.addOption('classic', 'Classic (default)')
+                .addOption('grid', '4-column grid')
+                .setValue(this.plugin.settings.menuLayout)
+                .onChange(async value => {
+                    const saved = this.setControlValue('menuLayout', value);
+                    if (child) preview();
+                    await saved;
+                });
+        });
+        setting.addExtraButton(button => {
+            const update = () => {
+                button.setIcon(child ? 'eye-off' : 'eye')
+                    .setTooltip(child ? 'Hide menu preview' : 'Preview menu');
+                button.extraSettingsEl.setAttribute('aria-expanded', String(!!child));
+            };
+            update();
+            button.onClick(() => {
+                if (child) clear();
+                else preview();
+                update();
+            });
+        });
+        return clear;
     }
 
     /** Renders the Tasks plugin status row */
